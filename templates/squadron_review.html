@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{# FR-ATR-10: journals are user-editable and unverifiable. Where EDDN saw the
+   same cell in the same tick and disagreed beyond tolerance, the cell is
+   flagged here rather than one source silently overwriting the other. The
+   rows are already scoped to this squadron's monitored systems by the query
+   layer (FR-TEN-02, domain rule 7). #}
+{% block content %}
+<h1>Data review</h1>
+{% include "_squadron_nav.html" %}
+
+<section class="card">
+  <p>
+    Journals are text files on a commander's own machine, so nothing in them
+    is verifiable on its own. Where EDDN reported the same faction in the
+    same system and the same tick, the two values are compared. A gap wider
+    than {{ '%.0f'|format(tolerance_percent) }} influence points is listed
+    below for you to look at.
+  </p>
+  <p class="muted">
+    A flag is not an accusation. Two commanders can legitimately see
+    different values either side of a tick boundary, and an EDDN report can
+    be stale. Nothing has been overwritten and nothing has been discarded —
+    source precedence still applies, and the losing observations are kept.
+    If you conclude a commander's data is wrong, an admin can quarantine
+    that CMDR, which removes their rows from attribution without touching
+    the underlying journals.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Flagged cells</h2>
+  {% if panel.divergent_rows %}
+    <table>
+      <thead>
+        <tr>
+          <th>System</th>
+          <th>Faction</th>
+          <th title="Journal value minus EDDN value, in influence points">Disagreement</th>
+          <th>Observed change</th>
+          <th>Recorded actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in panel.divergent_rows %}
+          <tr class="row-flagged">
+            <td>
+              <a href="/systems/{{ row.system_address }}?squadron={{ squadron.slug }}">
+                {{ row.system_name or row.system_address }}
+              </a>
+            </td>
+            <td>
+              <a href="/factions/{{ row.faction_id }}?squadron={{ squadron.slug }}">{{ row.faction_name }}</a>
+            </td>
+            <td class="delta-down">{{ row.divergence_label }}</td>
+            <td>{{ row.observed_delta_label }}</td>
+            <td class="muted">{{ row.activity_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">
+      Nothing is flagged. Either the two sources agree everywhere they
+      overlap, or no monitored system has both a journal and an EDDN
+      observation inside the same tick yet.
+    </p>
+  {% endif %}
+</section>
+{% endblock %}

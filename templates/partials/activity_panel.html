@@ -1,0 +1,40 @@
+{# FR-TEN-05/06: exactly one of `rows` and `totals` is populated, decided
+   when the view model was built. This template never chooses — putting the
+   tenancy rule here is the bug class CLAUDE.md names. #}
+{% if activity.is_empty %}
+  <p class="muted">No squadron activity recorded here.</p>
+{% elif activity.can_see_cmdrs %}
+  <table>
+    <thead>
+      <tr><th>When</th><th>Commander</th><th>Action</th><th>Amount</th><th>For</th><th>Against</th></tr>
+    </thead>
+    <tbody>
+      {% for row in activity.rows %}
+        <tr>
+          <td class="muted">{{ row.occurred_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>{{ row.cmdr_name or '—' }}</td>
+          <td>{{ row.type_label }}</td>
+          <td>{{ row.magnitude_label }}</td>
+          <td class="muted">{{ row.beneficiary or '—' }}</td>
+          <td class="muted">{{ row.harmed or '—' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <table>
+    <thead>
+      <tr><th>Action</th><th>Total</th><th>Count</th></tr>
+    </thead>
+    <tbody>
+      {% for total in activity.totals %}
+        <tr>
+          <td>{{ total.type_label }}</td>
+          <td>{{ total.total_label }}</td>
+          <td class="muted">{{ total.count }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+<p class="hint">{{ activity.explanation }}</p>

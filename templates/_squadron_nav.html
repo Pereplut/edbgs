@@ -1,0 +1,13 @@
+{# Sub-navigation for one squadron's admin pages (FR-UI-07). Which links
+   appear is decided by the viewer's rank, computed in the view model. #}
+<nav class="subnav">
+  <a href="/squadrons/{{ squadron.slug }}/members">Members</a>
+  <a href="/systems?squadron={{ squadron.slug }}">Systems</a>
+  <a href="/squadrons/{{ squadron.slug }}/systems">Edit monitoring</a>
+  {% if squadron.viewer_is_officer %}
+    <a href="/squadrons/{{ squadron.slug }}/invitations">Invitations</a>
+    <a href="/squadrons/{{ squadron.slug }}/settings">Settings</a>
+    <a href="/squadrons/{{ squadron.slug }}/review">Data review</a>
+    <a href="/squadrons/{{ squadron.slug }}/audit">Audit log</a>
+  {% endif %}
+</nav>

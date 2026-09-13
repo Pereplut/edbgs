@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{# FR-UI-09, FR-BGS-07. A tick is a window, not an instant, and one detected
+   by inference alone is provisional — both said plainly rather than implied. #}
+{% block content %}
+<h1>Ticks</h1>
+
+<p class="muted">
+  The BGS tick is roughly daily and moves. Each row is the window a
+  recalculation happened in, not the instant it happened.
+</p>
+
+{% if gaps %}
+  <p class="warn">
+    {{ gaps | length }} gap(s) longer than 36 hours with no detected tick.
+    That is usually Frontier maintenance or a period nobody flew through a
+    monitored system — no tick is invented to fill it.
+  </p>
+{% endif %}
+
+<section class="card">
+  <table>
+    <thead>
+      <tr><th>Window (UTC)</th><th>Width</th><th>Source</th><th>Systems agreeing</th><th>Confidence</th></tr>
+    </thead>
+    <tbody>
+      {% for tick in ticks %}
+        <tr>
+          <td><a href="/ticks/{{ tick.id }}?squadron={{ squadron_slug }}">{{ tick.window_label }}</a></td>
+          <td class="muted">{{ '%.1f'|format(tick.width_hours) }} h</td>
+          <td>
+            {{ tick.source }}
+            {% if tick.is_provisional %}<span class="tag">provisional</span>{% endif %}
+          </td>
+          <td class="muted">{{ tick.systems_agreeing }}</td>
+          <td class="muted">{{ '%.2f'|format(tick.confidence) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">
+          No ticks detected yet. A tick is inferred when influence moves in
+          several independent monitored systems at once, so it needs
+          observations either side of the change.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<p class="muted">
+  Every tick here is <strong>inferred</strong> from observed influence
+  movement. Confirming against a community tick API is not wired up: which
+  API to use is still an open question for this deployment
+  (<code>OQ-02</code>), and guessing at one would write confident, wrong
+  boundaries into influence history.
+</p>
+{% endblock %}

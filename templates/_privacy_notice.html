@@ -1,0 +1,60 @@
+{# NFR-PRIV-04: shown and acknowledged at invitation acceptance; the
+   acknowledged version and timestamp are recorded on the account.
+
+   07-OPEN-QUESTIONS.md: "the privacy notice text itself needs writing by
+   whoever is comfortable being the data controller for the deployment —
+   that is a person, not a component." What follows states what the software
+   actually does, which is the part that can be written from the spec. The
+   operator must review it, name themselves as controller, and bump
+   EDBGS_PRIVACY_NOTICE_VERSION when they change it. #}
+<section class="notice">
+  <h2>Privacy notice <span class="muted">(version {{ privacy_notice_version }})</span></h2>
+
+  <p class="warn">
+    Operator: review this text and name yourself as data controller before
+    inviting anyone. The behaviour described below is accurate; the identity
+    of the controller and the contact route are not filled in.
+  </p>
+
+  <h3>What is stored</h3>
+  <ul>
+    <li>Your email address, display name and password hash.</li>
+    <li>The commanders (Frontier IDs) you bind, and their in-game names.</li>
+    <li>Journal lines you upload that concern the systems this deployment
+      monitors: faction influence and states, stations, missions, bounties,
+      trade and exploration sales.</li>
+    <li>A thin timeline of where each of your commanders was and when
+      (system, station, timestamp), used to place events that carry no system
+      of their own.</li>
+  </ul>
+
+  <h3>What is never stored</h3>
+  <ul>
+    <li>Credits, balances, ship loadouts, cargo, materials.</li>
+    <li>Chat and text messages, friends lists, passenger details.</li>
+    <li>Anything from journal events outside the stored whitelist — these are
+      dropped before they reach the database, not filtered on display.</li>
+  </ul>
+
+  <h3>Who can see it</h3>
+  <ul>
+    <li>Members of the squadrons you belong to, subject to that squadron's
+      contribution-visibility setting.</li>
+    <li>The deployment's administrators.</li>
+    <li>Nobody else. Nothing is forwarded to EDDN, Inara or any third party.</li>
+  </ul>
+
+  <h3>How long</h3>
+  <p>
+    Raw journal lines are purged on a retention schedule set by the operator.
+    Aggregated tick history is kept indefinitely, because it is the record the
+    squadron exists to keep.
+  </p>
+
+  <h3>Your rights</h3>
+  <p>
+    You can export and delete your own commander data. Deleting anonymises
+    activity rows rather than destroying the squadron's tick totals. Ask an
+    administrator to action a request.
+  </p>
+</section>

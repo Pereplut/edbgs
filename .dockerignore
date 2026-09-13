@@ -1,0 +1,19 @@
+.venv/
+.git/
+.idea/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+tests/
+docs/
+*.md
+!README.md
+.env
+.env.*
+!.env.example
+
+# templates/ and static/ are needed in the image (see Dockerfile).
+!templates/
+!static/

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{# 05-API.md `GET /`. Systems, ticks and activity arrive in Phases 3 and 5;
+   this page states that rather than rendering empty panels that read as
+   missing data (FR-UI-05's spirit: never show a blank where a value belongs). #}
+{% block content %}
+<h1>Dashboard</h1>
+
+<section class="card">
+  <h2>Your squadrons</h2>
+  {% if page.squadrons %}
+    <table>
+      <thead>
+        <tr><th>Squadron</th><th>Your role</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for squadron in page.squadrons %}
+          <tr>
+            <td>{{ squadron.name }}</td>
+            <td>{{ squadron.role }}</td>
+            <td class="actions">
+              <a href="/squadrons/{{ squadron.slug }}/members">Members</a>
+              <a href="/squadrons/{{ squadron.slug }}/systems">Systems</a>
+              {% if squadron.is_officer %}
+                <a href="/squadrons/{{ squadron.slug }}/invitations">Invitations</a>
+                <a href="/squadrons/{{ squadron.slug }}/settings">Settings</a>
+                <a href="/squadrons/{{ squadron.slug }}/audit">Audit</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">
+      You are not a member of any squadron yet. An officer can invite you.
+    </p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Uploading</h2>
+  <p class="muted">
+    <a href="/upload">Upload journals</a> to record what your commanders did.
+    Only systems on a squadron's monitoring list are stored, so add those
+    first or an upload will correctly store nothing.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Not built yet</h2>
+  <p class="muted">
+    System and faction pages, ticks, activity attribution and market data land
+    in later phases (see <code>06-PLAN.md</code>). Phases 1 and 2 cover
+    identity, squadrons, roles, invitations, the audit log and journal
+    ingestion.
+  </p>
+</section>
+{% endblock %}

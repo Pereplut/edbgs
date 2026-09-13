@@ -1,0 +1,15 @@
+# Caddy is the only container publishing a host port (NFR-OPS-05); it
+# terminates TLS and renews certificates automatically (D-16).
+#
+# {$EDBGS_DOMAIN} defaults to "localhost" for local/home-server bring-up,
+# in which case Caddy issues a locally-trusted (not publicly trusted)
+# certificate via its internal CA — browsers will warn unless that CA is
+# imported. Set EDBGS_DOMAIN to a real, DNS-resolvable domain in `.env`
+# for a public deployment and Caddy will obtain a real certificate via
+# ACME automatically; drop the `tls internal` line in that case.
+
+{$EDBGS_DOMAIN:localhost} {
+	tls internal
+
+	reverse_proxy web:8000
+}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{# FR-AUTH-09. The rows shown are already scoped by the query layer
+   (FR-TEN-02) — this template does no filtering of its own. #}
+{% block content %}
+<h1>Audit log</h1>
+{% if squadron %}
+  {% include "_squadron_nav.html" %}
+{% endif %}
+<p class="muted">Showing {{ scope_label }}, newest first. All times UTC.</p>
+
+<section class="card">
+  <table class="audit">
+    <thead>
+      <tr>
+        <th>When</th><th>Actor</th><th>Action</th><th>Target</th>
+        <th>Before</th><th>After</th><th>IP</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+        <tr>
+          <td class="muted">{{ entry.at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          <td>{{ entry.actor_user_id if entry.actor_user_id else 'system' }}</td>
+          <td><code>{{ entry.action }}</code></td>
+          <td>{{ entry.target_type }}{% if entry.target_id %} {{ entry.target_id }}{% endif %}</td>
+          <td class="muted">{{ entry.before or '—' }}</td>
+          <td class="muted">{{ entry.after or '—' }}</td>
+          <td class="muted">{{ entry.ip or '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">Nothing recorded yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

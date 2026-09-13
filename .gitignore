@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Env files (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Caddy
+caddy_data/
+caddy_config/
+
+# Test fixtures — not distributed.
+#
+# `tests/fixtures/journals/` is 185 MB of real flight logs from two named
+# commanders: their positions, timings and activity. That is other people's
+# data and it does not belong in a clone, quite apart from the size.
+# `scripts/make_synthetic_fixtures.py` regenerates the synthetic tier; the
+# journal and market corpora are supplied out of band.
+tests/fixtures/

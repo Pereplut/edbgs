@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{# FR-TEN-03 (home faction), FR-TEN-06 / AS-08 (contribution visibility),
+   UC-12 step 3 (soft delete). #}
+{% block content %}
+<h1>{{ squadron.name }} — settings</h1>
+{% include "_squadron_nav.html" %}
+
+<section class="card">
+  <dl class="kv">
+    <dt>URL slug</dt><dd><code>{{ squadron.slug }}</code></dd>
+    <dt>Created</dt><dd>{{ squadron.created_at.strftime('%Y-%m-%d') }} UTC</dd>
+    <dt>Your role</dt><dd>{{ squadron.viewer_role }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Home faction and visibility</h2>
+  <p class="muted">
+    The home faction is per squadron, not global. Changing it applies going
+    forward; existing history is not re-framed.
+  </p>
+  <form method="post" action="/squadrons/{{ squadron.slug }}/settings">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+
+    <label for="home_faction">Home faction</label>
+    <input id="home_faction" name="home_faction" type="text"
+           value="{{ squadron.home_faction_name or '' }}"
+           {{ 'disabled' if not can_edit else '' }}>
+
+    <label for="contribution_visibility">Who can see per-CMDR contributions</label>
+    <select id="contribution_visibility" name="contribution_visibility"
+            {{ 'disabled' if not can_edit else '' }}>
+      {% for value, label in visibility_choices %}
+        <option value="{{ value }}"
+          {{ 'selected' if value == squadron.contribution_visibility else '' }}>
+          {{ label }}
+        </option>
+      {% endfor %}
+    </select>
+
+    {% if can_edit %}
+      <button type="submit">Save settings</button>
+    {% else %}
+      <p class="muted">Only an officer of this squadron can change these.</p>
+    {% endif %}
+  </form>
+</section>
+
+{% if can_delete %}
+<section class="card danger-zone">
+  <h2>Delete squadron</h2>
+  <p class="muted">
+    Soft delete: the squadron and its monitoring list disappear and membership
+    is revoked. Systems, factions, stations and observations are shared galaxy
+    data and are never deleted with a squadron.
+  </p>
+  <form method="post" action="/squadrons/{{ squadron.slug }}/delete">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <button type="submit" class="danger">Delete {{ squadron.name }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

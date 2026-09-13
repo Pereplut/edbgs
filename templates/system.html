@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{# FR-UI-01/04/05/08, UC-05. #}
+{% block content %}
+<h1>{{ system.name }}</h1>
+
+<nav class="subnav">
+  <a href="/systems?squadron={{ squadron_slug }}">All monitored systems</a>
+  <a href="/systems/{{ system.system_address }}/activity?squadron={{ squadron_slug }}">Squadron activity</a>
+  <a href="{{ system.inara_url }}" rel="noopener noreferrer" target="_blank">View on Inara</a>
+</nav>
+
+{% if not system.is_monitored %}
+  <p class="warn">
+    This system is no longer monitored. Its history is kept and shown here;
+    nothing new is being ingested for it.
+  </p>
+{% endif %}
+
+<section class="card">
+  <dl class="kv">
+    <dt>Address</dt><dd><code>{{ system.system_address }}</code></dd>
+    <dt>Population</dt><dd>{{ '{:,}'.format(system.population) if system.population else '—' }}</dd>
+    <dt>Allegiance</dt><dd>{{ system.allegiance or '—' }}</dd>
+    <dt>Government</dt><dd>{{ system.government or '—' }}</dd>
+    <dt>Security</dt><dd>{{ system.security or '—' }}</dd>
+    <dt>Economy</dt>
+    <dd>{{ system.economy_primary or '—' }}{% if system.economy_secondary %} / {{ system.economy_secondary }}{% endif %}</dd>
+    <dt>Last updated</dt>
+    <dd>{{ system.age_label }}{% if system.updated_source %} <span class="muted">({{ system.updated_source }})</span>{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Factions</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Faction</th><th>Influence</th><th>State</th><th>Pending</th>
+        <th>Recovering</th><th>Happiness</th><th>Observed</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for presence in presences %}
+        <tr class="rel-{{ presence.relation }}{{ ' stale' if presence.is_stale else '' }}">
+          <td>
+            <a href="/factions/{{ presence.faction_id }}?squadron={{ squadron_slug }}">{{ presence.faction_name }}</a>
+            {% if presence.is_controlling %}<span class="tag">controlling</span>{% endif %}
+            {% if presence.relation != 'neutral' %}<span class="tag tag-{{ presence.relation }}">{{ presence.relation }}</span>{% endif %}
+          </td>
+          <td>{{ presence.influence_percent }}</td>
+          <td>{{ presence.state or '—' }}</td>
+          <td class="muted">{{ presence.pending_states | join(', ') or '—' }}</td>
+          <td class="muted">{{ presence.recovering_states | join(', ') or '—' }}</td>
+          <td class="muted">{{ presence.happiness_label }}</td>
+          <td class="{{ 'warn-inline' if presence.is_stale else 'muted' }}">
+            {{ presence.age_label }} <span class="muted">({{ presence.source }})</span>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">
+          No faction data yet. It arrives from an uploaded journal or the EDSM backfill.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">
+    Influence is shown as observed, with its age and source. Per-tick values
+    and the change against the previous tick are on the
+    <a href="/ticks?squadron={{ squadron_slug }}">tick pages</a> — a delta is
+    a per-tick quantity, and a difference between two arbitrary observations
+    would not be the same number.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Conflicts</h2>
+  {% include "partials/conflicts.html" %}
+</section>
+
+<section class="card">
+  <h2>Stations</h2>
+  <table>
+    <thead>
+      <tr><th>Station</th><th>Type</th><th>Distance</th><th>Pads</th><th>Updated</th></tr>
+    </thead>
+    <tbody>
+      {% for station in stations %}
+        <tr>
+          <td>{{ station.name }}{% if station.is_carrier %} <span class="tag">carrier</span>{% endif %}</td>
+          <td class="muted">{{ station.station_type or '—' }}</td>
+          <td class="muted">{{ '{:,.0f} ls'.format(station.distance_ls) if station.distance_ls else '—' }}</td>
+          <td class="muted">{{ station.pads }}</td>
+          <td class="muted">{{ station.updated_at.strftime('%Y-%m-%d') }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">No stations recorded here yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">
+    {% if include_carriers %}
+      <a href="/systems/{{ system.system_address }}?squadron={{ squadron_slug }}">Hide fleet carriers</a>
+    {% else %}
+      Fleet carriers are hidden.
+      <a href="/systems/{{ system.system_address }}?squadron={{ squadron_slug }}&amp;include_carriers=true">Show them</a>
+    {% endif %}
+  </p>
+</section>
+{% endblock %}

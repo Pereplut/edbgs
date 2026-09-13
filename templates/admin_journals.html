@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{# FR-ING-16, D-15, UC-13. Bad data is removed by invalidating its source,
+   never by editing derived rows. #}
+{% block content %}
+<h1>Journal files</h1>
+<p class="muted">
+  Invalidating a file deletes what it derived and marks its raw events invalid
+  — it never deletes them, so the record of what was removed survives and
+  re-uploading the same file cannot resurrect the data.
+</p>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>File</th><th>Commander</th><th>Uploaded</th><th>Version</th>
+        <th>Stored</th><th>State</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for file in files %}
+        <tr class="{{ 'blocked' if file.is_invalidated else '' }}">
+          <td>{{ file.filename }}</td>
+          <td class="muted">{{ file.cmdr_name or file.cmdr_fid or '—' }}</td>
+          <td class="muted">{{ file.uploaded_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td class="muted">{{ file.game_version or '—' }}</td>
+          <td class="muted">{{ file.events_stored }}</td>
+          <td>
+            {% if file.is_invalidated %}
+              invalidated — {{ file.invalidation_reason }}
+            {% else %}
+              {{ file.status }}
+            {% endif %}
+          </td>
+          <td class="actions">
+            {% if not file.is_invalidated %}
+              <form method="post" action="/admin/journals/{{ file.id }}/invalidate" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                <input type="text" name="reason" placeholder="Reason (required)" required>
+                <button type="submit" class="danger">Invalidate</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">No journal files ingested yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

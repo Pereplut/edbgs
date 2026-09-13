@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{# FR-AUTH-02, UC-11. AS-05: copy-paste links, no mail server in v1. The
+   role dropdown offers only the roles this viewer may actually grant. #}
+{% block content %}
+<h1>{{ squadron.name }} — invitations</h1>
+{% include "_squadron_nav.html" %}
+
+{% if can_invite %}
+<section class="card">
+  <h2>Invite someone</h2>
+  <p class="muted">
+    The link is shown once, on the next page. There is no mail server: copy it
+    and send it yourself. It works once — creating the account consumes it —
+    and expires after {{ invitation_ttl_hours }} hours.
+  </p>
+  <form method="post" action="/squadrons/{{ squadron.slug }}/invitations" class="row">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <label for="role">Role</label>
+    <select id="role" name="role">
+      {% for role_name in invitable_roles %}
+        <option value="{{ role_name }}">{{ role_name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Create invitation</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Issued</h2>
+  <table>
+    <thead>
+      <tr><th>Email</th><th>Role</th><th>State</th><th>Created</th><th>Expires</th></tr>
+    </thead>
+    <tbody>
+      {% for invitation in invitations %}
+        <tr>
+          <td>{{ invitation.email }}</td>
+          <td>{{ invitation.role }}</td>
+          <td>{{ invitation.state }}</td>
+          <td class="muted">{{ invitation.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td class="muted">{{ invitation.expires_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">None issued yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

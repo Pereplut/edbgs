@@ -1,0 +1,139 @@
+"""FastAPI application factory for the `web` process.
+
+Implements NFR-OPS-01 (the `web` process in the three-process topology),
+NFR-OPS-03 (structured logging, `/healthz`), NFR-SEC-02 (strict CSP, HSTS)
+and, at the process level, NFR-OPS-05 (this process never binds a host port
+itself — Caddy is the only container that does, per `docker-compose.yml`).
+
+ASGI target: `edbgs.main:app`.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from edbgs import PROJECT_NAME
+from edbgs.api.html.admin import router as admin_router
+from edbgs.api.html.auth import router as auth_router
+from edbgs.api.html.dashboard import router as dashboard_router
+from edbgs.api.html.health import router as health_router
+from edbgs.api.html.me import router as me_router
+from edbgs.api.html.monitoring import router as monitoring_router
+from edbgs.api.html.squadrons import router as squadrons_router
+from edbgs.api.html.systems import router as systems_router
+from edbgs.api.html.templating import get_environment, render_page, templates_dir
+from edbgs.api.html.ticks import router as ticks_router
+from edbgs.api.html.upload import router as upload_router
+from edbgs.auth.dependencies import LoginRequired
+from edbgs.auth.errors import ServiceError
+from edbgs.auth.sessions import read_session
+from edbgs.logging import configure_logging
+from edbgs.models.session import get_engine
+from edbgs.settings import get_settings
+
+logger = logging.getLogger(__name__)
+
+# NFR-SEC-02: "strict CSP". Everything the pages need is served from this
+# origin — there is no CDN, no inline script and no inline style, so the
+# policy needs no `unsafe-*` escape hatch. Adding one later should be a
+# deliberate, reviewed change rather than a quiet fix for a broken page.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "img-src 'self' data:; "
+    "style-src 'self'; "
+    "script-src 'self'; "
+    "connect-src 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'none'; "
+    "object-src 'none'"
+)
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    # TLS terminates at Caddy (D-16); the app still declares the policy so
+    # it is not lost if the proxy config is ever rewritten.
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    configure_logging(settings.log_level, service="web")
+    logger.info("web.startup", extra={"env": settings.env})
+    try:
+        yield
+    finally:
+        await get_engine(settings.database_url).dispose()
+        logger.info("web.shutdown")
+
+
+def create_app() -> FastAPI:
+    """Build the ASGI application. Safe to call more than once (e.g. in tests)."""
+    app = FastAPI(title=PROJECT_NAME, lifespan=lifespan)
+
+    static_dir = templates_dir().parent / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(dashboard_router)
+    app.include_router(me_router)
+    app.include_router(squadrons_router)
+    app.include_router(monitoring_router)
+    app.include_router(systems_router)
+    app.include_router(ticks_router)
+    app.include_router(upload_router)
+    app.include_router(admin_router)
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        return response
+
+    @app.exception_handler(LoginRequired)
+    async def login_required_handler(request: Request, exc: LoginRequired) -> Response:
+        """Send a browser to the login form rather than a JSON 401 it cannot act on."""
+        return RedirectResponse(url=f"/login?next={exc.next_url}", status_code=303)
+
+    @app.exception_handler(ServiceError)
+    async def service_error_handler(request: Request, exc: ServiceError) -> Response:
+        """Render a refused action as a page, using 05-API.md's error codes."""
+        settings = get_settings()
+        logger.info(
+            "web.service_error",
+            extra={"code": exc.code, "path": request.url.path, "status": exc.status_code},
+        )
+        return render_page(
+            request,
+            "error.html",
+            settings,
+            title="Not available",
+            session=read_session(request, settings),
+            status_code=exc.status_code,
+            code=exc.code,
+            detail=exc.message,
+        )
+
+    # Fail fast at import time if a template is missing or malformed, rather
+    # than on the first request that needs it.
+    get_environment()
+
+    return app
+
+
+app = create_app()

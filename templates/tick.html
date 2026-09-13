@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{# FR-UI-09, FR-BGS-01/09: what changed across monitored systems in one tick,
+   with disputed cells marked. #}
+{% block content %}
+<h1>Tick #{{ tick.id }}</h1>
+
+<nav class="subnav">
+  <a href="/ticks?squadron={{ squadron_slug }}">All ticks</a>
+</nav>
+
+<section class="card">
+  <dl class="kv">
+    <dt>Window</dt><dd>{{ tick.window_label }}</dd>
+    <dt>Width</dt><dd>{{ '%.1f'|format(tick.width_hours) }} hours</dd>
+    <dt>Source</dt>
+    <dd>{{ tick.source }}{% if tick.is_provisional %} <span class="tag">provisional</span>{% endif %}</dd>
+    <dt>Systems agreeing</dt><dd>{{ tick.systems_agreeing }}</dd>
+    <dt>Confidence</dt><dd>{{ '%.2f'|format(tick.confidence) }}</dd>
+  </dl>
+  {% if tick.is_provisional %}
+    <p class="warn">
+      This tick was inferred from observed influence movement rather than
+      confirmed against a tick API. The window is a bound on when the
+      recalculation ran, not a measurement of it.
+    </p>
+  {% endif %}
+</section>
+
+{% for system in systems %}
+<section class="card">
+  <h2>
+    <a href="/systems/{{ system.system_address }}?squadron={{ squadron_slug }}">
+      {{ system.name or system.system_address }}
+    </a>
+  </h2>
+  <table>
+    <thead>
+      <tr><th>Faction</th><th>Influence</th><th>Change</th><th>State</th><th>Source</th></tr>
+    </thead>
+    <tbody>
+      {% for row in system.rows %}
+        <tr>
+          <td>
+            <a href="/factions/{{ row.faction_id }}?squadron={{ squadron_slug }}">{{ row.faction_name }}</a>
+            {% if row.is_controlling %}<span class="tag">controlling</span>{% endif %}
+            {% if row.is_disputed %}<span class="tag tag-hostile">disputed</span>{% endif %}
+          </td>
+          <td>{{ row.influence_percent }}</td>
+          <td class="{{ 'delta-up' if row.moved_up else ('delta-down' if row.moved_down else 'muted') }}">
+            {{ row.delta_label }}
+          </td>
+          <td class="muted">{{ row.state or '—' }}</td>
+          <td class="muted">{{ row.resolved_source or '—' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="card">
+  <p class="muted">No resolved presences in this tick for your monitored systems.</p>
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Attribution</h2>
+  <p class="muted">
+    What moved, and how much of it our own records account for
+    (<abbr title="Per tick, per system, per faction: observed delta, explained score, residual">FR-ATR-07</abbr>).
+  </p>
+  {% with panel = attribution %}{% include "partials/attribution_panel.html" %}{% endwith %}
+</section>
+
+<section class="card">
+  <h2>Squadron activity in this tick</h2>
+  {% include "partials/activity_panel.html" %}
+</section>
+
+<p class="muted">
+  Change is measured against the previous tick's resolved value. A dash means
+  there was no previous tick to compare with — which is not the same as no
+  change. A disputed cell is one where sources reported different values
+  inside the same tick; the losing observations are kept.
+</p>
+{% endblock %}

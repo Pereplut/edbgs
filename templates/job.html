@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{# FR-ING-04, FR-UI-06, UC-01 step 4-6. The results table is an HTMX
+   fragment that polls itself until the job reaches a terminal state. #}
+{% block content %}
+<h1>Upload #{{ job.id }}</h1>
+
+<div id="job-status"
+     hx-get="/jobs/{{ job.id }}/status"
+     hx-trigger="load delay:1s"
+     hx-swap="outerHTML">
+  {% include "partials/job_status.html" %}
+</div>
+
+<p><a href="/upload">Upload more files</a></p>
+{% endblock %}

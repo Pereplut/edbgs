@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{# The index that makes the faction page reachable. Faction name search is a
+   later phase (05-API.md `GET /factions?search=`). #}
+{% block content %}
+<h1>Factions</h1>
+<p class="muted">Present in this squadron's monitored systems.</p>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr><th>Faction</th><th>Systems</th><th>Controls</th></tr>
+    </thead>
+    <tbody>
+      {% for row in factions %}
+        <tr class="rel-{{ row.relation }}">
+          <td>
+            <a href="/factions/{{ row.faction_id }}?squadron={{ squadron_slug }}">{{ row.name }}</a>
+            {% if row.relation != 'neutral' %}<span class="tag tag-{{ row.relation }}">{{ row.relation }}</span>{% endif %}
+          </td>
+          <td class="muted">{{ row.systems }}</td>
+          <td class="muted">{{ row.controlled }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="muted">
+          No factions recorded yet — upload a journal, or add a system to backfill it from EDSM.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{# UC-05 step 6: recent squadron activity in this system, grouped and
+   visibility-filtered (FR-TEN-05/06). #}
+{% block content %}
+<h1>{{ system_name or system_address }} — activity</h1>
+
+<nav class="subnav">
+  <a href="/systems/{{ system_address }}?squadron={{ squadron_slug }}">Back to the system</a>
+  <a href="/ticks?squadron={{ squadron_slug }}">Ticks</a>
+</nav>
+
+<section class="card">
+  {% include "partials/activity_panel.html" %}
+</section>
+
+<p class="muted">
+  These are actions this squadron's commanders recorded here — what we did,
+  not what caused the influence to move. Attributing observed change to
+  recorded action is a later phase, and it will be labelled as an
+  interpretation when it arrives.
+</p>
+{% endblock %}

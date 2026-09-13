@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{# UC-11 3a: an expired or already-used token is refused with a clear message. #}
+{% block content %}
+<section class="card narrow">
+  <h1>Invitation not usable</h1>
+  <p>{{ reason }}</p>
+  <p class="muted">Ask whoever invited you to issue a new link.</p>
+  <p><a class="button" href="/login">Go to sign in</a></p>
+</section>
+{% endblock %}

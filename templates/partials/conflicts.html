@@ -1,0 +1,70 @@
+{# FR-BGS-02: war / civil war / election, participants, daily score, stake if
+   known, start and resolution. Scores come from the game's own `Conflicts[]`
+   array, so they are observations rather than anything we compute. #}
+{% if conflicts %}
+  <table>
+    <thead>
+      <tr>
+        <th>Type</th>
+        <th>Sides</th>
+        <th title="Won days, as the game reports them">Score</th>
+        <th>Status</th>
+        <th>Last seen</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for conflict in conflicts %}
+        <tr>
+          <td>{{ conflict.type_label }}</td>
+          <td>
+            {{ conflict.faction_a_name }} <span class="muted">vs</span> {{ conflict.faction_b_name }}
+          </td>
+          <td>
+            {{ conflict.score_label }}
+            {% if not conflict.is_resolved and conflict.leader_name %}
+              <span class="muted">({{ conflict.leader_name }} ahead)</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if conflict.is_resolved %}
+              {% if conflict.winner_faction_name %}
+                <span class="tag">won by {{ conflict.winner_faction_name }}</span>
+              {% else %}
+                <span class="tag">drawn</span>
+              {% endif %}
+            {% else %}
+              <span class="tag tag-hostile">{{ conflict.status }}</span>
+            {% endif %}
+          </td>
+          <td class="muted">{{ conflict.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+        </tr>
+        {% if conflict.days %}
+          <tr>
+            <td colspan="5">
+              <details>
+                <summary class="muted">{{ conflict.days|length }} score line(s)</summary>
+                <ul class="plain">
+                  {% for day in conflict.days %}
+                    <li>
+                      <a href="/ticks/{{ day.tick_id }}?squadron={{ squadron_slug }}">tick #{{ day.tick_id }}</a>
+                      {{ day.score_a }}–{{ day.score_b }}
+                      <span class="muted">{{ day.status }} · {{ day.source }} · {{ day.observed_at.strftime('%Y-%m-%d %H:%M') }} UTC</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </details>
+            </td>
+          </tr>
+        {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">
+    Won days come from the game's own conflict report. A conflict is marked
+    resolved when it is observed finished, or when a later visit to the
+    system no longer lists it — absence is only evidence when somebody was
+    there to see it.
+  </p>
+{% else %}
+  <p class="muted">No conflict has been observed in this system.</p>
+{% endif %}

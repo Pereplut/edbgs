@@ -1,0 +1,51 @@
+{# Polled fragment. It re-requests itself while the job is running and stops
+   when the job is finished — successfully or not. A spinner that can never
+   resolve is a bug (CLAUDE.md), so the terminal states carry no hx-trigger. #}
+<div id="job-status"
+     {% if not job.is_finished %}
+     hx-get="/jobs/{{ job.id }}/status"
+     hx-trigger="load delay:2s"
+     hx-swap="outerHTML"
+     {% endif %}>
+
+  <section class="card">
+    <p class="job-state job-state-{{ job.status }}">
+      {% if job.status == 'queued' %}
+        Queued — waiting for a worker.
+      {% elif job.status == 'running' %}
+        Parsing…
+      {% elif job.status == 'failed' %}
+        This upload failed.
+      {% else %}
+        Finished. {{ job.total_stored }} event(s) stored.
+      {% endif %}
+    </p>
+    {% if job.error %}
+      <p class="warn">{{ job.error }}</p>
+    {% endif %}
+    {% if job.queued %}
+      <p class="muted">Waiting: {{ job.queued | join(', ') }}</p>
+    {% endif %}
+  </section>
+
+  {% if job.files %}
+  <section class="card">
+    <h2>Per file</h2>
+    <table>
+      <thead>
+        <tr><th>File</th><th>Result</th><th>Read</th><th>Stored</th></tr>
+      </thead>
+      <tbody>
+        {% for file in job.files %}
+          <tr class="{{ 'blocked' if file.is_rejected else '' }}">
+            <td>{{ file.filename }}</td>
+            <td>{{ file.summary }}</td>
+            <td class="muted">{{ file.events_read }}</td>
+            <td class="muted">{{ file.events_stored }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+</div>

@@ -1,0 +1,30 @@
+# Development-only overlay. NOT part of a deployment.
+#
+# `docker-compose.yml` deliberately publishes no host port for `postgres` or
+# `redis` (NFR-OPS-05). That is correct for a deployment and inconvenient for
+# a developer, whose test suite's `db` tier connects to localhost:5432 /
+# localhost:6379 (see tests/conftest.py) and whose dev server runs outside
+# Compose.
+#
+# This file exists so the rule stays intact in the file that gets deployed,
+# and the exception is something you opt into explicitly:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
+#
+# Never pass this file on a server. `docker compose ps` with the deployment
+# file alone must still show a host binding on `proxy` and nowhere else.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Creates the `edbgs_test` database the test suite connects to.
+      # Postgres runs init scripts only when the data volume is empty; on an
+      # existing volume, create it once by hand instead:
+      #   docker compose exec postgres psql -U edbgs -d postgres -c "CREATE DATABASE edbgs_test"
+      - ./scripts/create-test-db.sh:/docker-entrypoint-initdb.d/10-create-test-db.sh:ro
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"

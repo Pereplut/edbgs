@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{# UC-13 step 2: disable a user account globally. Admin only — a non-admin
+   never reaches this route (they get 404, not 403). #}
+{% block content %}
+<h1>Users</h1>
+<p class="muted">
+  Disabling an account is global and ends its live sessions. To suspend
+  someone in one squadron only, block their membership there instead.
+</p>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Email</th><th>Name</th><th>Admin</th><th>State</th>
+        <th>Last login</th><th>Privacy notice</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for user in users %}
+        <tr class="{{ '' if user.is_active else 'blocked' }}">
+          <td>{{ user.email }}</td>
+          <td>{{ user.display_name }}</td>
+          <td>{{ 'yes' if user.is_global_admin else '' }}</td>
+          <td>{{ 'active' if user.is_active else 'disabled' }}</td>
+          <td class="muted">
+            {{ user.last_login_at.strftime('%Y-%m-%d %H:%M') if user.last_login_at else 'never' }}
+          </td>
+          <td class="muted">{{ user.privacy_notice_version or 'not acknowledged' }}</td>
+          <td class="actions">
+            {% if user.id != page.user.id %}
+              <form method="post" action="/admin/users/{{ user.id }}/active" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                <input type="hidden" name="active" value="{{ 'false' if user.is_active else 'true' }}">
+                <button type="submit" class="{{ 'danger' if user.is_active else '' }}">
+                  {{ 'Disable' if user.is_active else 'Enable' }}
+                </button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

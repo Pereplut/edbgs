@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# 05-API.md `GET /squadrons`, `POST /squadrons` (admiral). UC-12. #}
+{% block content %}
+<h1>Squadrons</h1>
+
+<section class="card">
+  {% if page.squadrons %}
+    <table>
+      <thead>
+        <tr><th>Squadron</th><th>Your role</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for squadron in page.squadrons %}
+          <tr>
+            <td>{{ squadron.name }} <span class="muted">/{{ squadron.slug }}</span></td>
+            <td>{{ squadron.role }}</td>
+            <td class="actions">
+              <a href="/squadrons/{{ squadron.slug }}/members">Members</a>
+              {% if squadron.is_officer %}
+                <a href="/squadrons/{{ squadron.slug }}/invitations">Invitations</a>
+                <a href="/squadrons/{{ squadron.slug }}/settings">Settings</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">You are not a member of any squadron.</p>
+  {% endif %}
+</section>
+
+{% if page.can_create_squadron %}
+<section class="card">
+  <h2>Create a squadron</h2>
+  <p class="muted">
+    Deleting a squadron later is a soft delete: shared galaxy data — systems,
+    factions, stations, observations — is never removed with it.
+  </p>
+  <form method="post" action="/squadrons" class="row">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required>
+    <button type="submit">Create</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

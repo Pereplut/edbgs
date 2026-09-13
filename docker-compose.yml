@@ -1,0 +1,133 @@
+# edbgs Compose topology — proxy, web, worker, eddn, postgres, redis
+# (03-ARCHITECTURE.md "Processes"; NFR-OPS-01, NFR-OPS-05, D-06, D-16).
+#
+# Caddy (`proxy`) is the ONLY service publishing a host port. `web`,
+# `worker`, `eddn`, `postgres` and `redis` are reachable only on the
+# internal Compose network — verify with `docker compose ps` (no host
+# column entries for those five).
+
+x-app-image: &app-image
+  build: .
+
+x-app-env: &app-env
+  EDBGS_ENV: ${EDBGS_ENV:-production}
+  EDBGS_LOG_LEVEL: ${EDBGS_LOG_LEVEL:-INFO}
+  EDBGS_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-edbgs}:${POSTGRES_PASSWORD:-edbgs}@postgres:5432/${POSTGRES_DB:-edbgs}
+  EDBGS_REDIS_URL: redis://redis:6379/0
+  # Signs session cookies (FR-AUTH-03). With EDBGS_ENV=production the app
+  # refuses to start unless this is set to a real random value — see
+  # .env.example for how to generate one.
+  EDBGS_SECRET_KEY: ${EDBGS_SECRET_KEY:-}
+  EDBGS_PRIVACY_NOTICE_VERSION: ${EDBGS_PRIVACY_NOTICE_VERSION:-2026-09-05}
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      EDBGS_DOMAIN: ${EDBGS_DOMAIN:-localhost}
+    depends_on:
+      - web
+    networks:
+      - edbgs
+
+  web:
+    <<: *app-image
+    restart: unless-stopped
+    # --proxy-headers: Caddy terminates TLS (D-16), so without this uvicorn
+    # sees plain http and every absolute URL the app builds — invitation
+    # links above all — comes out with the wrong scheme. Trusting the
+    # forwarded headers is safe here precisely because nothing but the proxy
+    # can reach this container (NFR-OPS-05).
+    # A YAML folded scalar keeps a newline before a more-indented line, and
+    # a newline ends a command in `sh` — so every argument must stay on the
+    # line that starts the command it belongs to.
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn edbgs.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edbgs
+    # No `ports:` — web is never reachable from outside the host (NFR-OPS-05).
+
+  worker:
+    <<: *app-image
+    restart: unless-stopped
+    command: ["arq", "edbgs.worker.settings.WorkerSettings"]
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edbgs
+
+  eddn:
+    <<: *app-image
+    restart: unless-stopped
+    command: ["python", "-m", "edbgs.eddn"]
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edbgs
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edbgs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edbgs}
+      POSTGRES_DB: ${POSTGRES_DB:-edbgs}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edbgs} -d ${POSTGRES_DB:-edbgs}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edbgs
+    # No `ports:` — reachable only from other containers (NFR-OPS-05).
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edbgs
+    # No `ports:` — reachable only from other containers (NFR-OPS-05).
+
+networks:
+  edbgs:
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{# The landing page (FR-AUTH-03, OQ-08 as answered): the project name and a
+   login form. This and /invite/{token} are the entire unauthenticated
+   surface — there is no public content and no registration route
+   (FR-AUTH-01). #}
+{% block content %}
+<section class="card narrow landing">
+  <h1 class="wordmark">{{ project_name }}</h1>
+  <p class="muted">Squadron BGS and market tracking for Elite: Dangerous.</p>
+
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="username" required>
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+    <button type="submit">Sign in</button>
+  </form>
+
+  <p class="hint">
+    Access is invite-only. There is no public registration — ask an officer
+    of your squadron for an invitation link.
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{# FR-UI-03/08, UC-07: the analogue of the Inara minor-faction view, across
+   this squadron's monitored systems only. #}
+{% block content %}
+<h1>
+  {{ faction.name }}
+  {% if faction.relation != 'neutral' %}<span class="tag tag-{{ faction.relation }}">{{ faction.relation }}</span>{% endif %}
+</h1>
+
+<nav class="subnav">
+  <a href="/factions?squadron={{ squadron_slug }}">All factions</a>
+  <a href="{{ faction.inara_url }}" rel="noopener noreferrer" target="_blank">View on Inara</a>
+</nav>
+
+<section class="card">
+  <dl class="kv">
+    <dt>Allegiance</dt><dd>{{ faction.allegiance or '—' }}</dd>
+    <dt>Government</dt><dd>{{ faction.government or '—' }}</dd>
+    <dt>Player faction</dt><dd>{{ 'yes' if faction.is_player_faction else 'no' }}</dd>
+    <dt>Systems present</dt><dd>{{ faction.systems_present }}</dd>
+    <dt>Systems controlled</dt><dd>{{ faction.systems_controlled }}</dd>
+  </dl>
+  <p class="muted">
+    Counted across the monitored systems of this squadron only — the faction
+    may be present elsewhere in the galaxy.
+  </p>
+</section>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr><th>System</th><th>Influence</th><th>Rank</th><th>State</th><th>Controlling</th><th>Observed</th></tr>
+    </thead>
+    <tbody>
+      {% for row in faction.systems %}
+        <tr class="{{ 'stale' if row.is_stale else '' }}">
+          <td><a href="/systems/{{ row.system_address }}?squadron={{ squadron_slug }}">{{ row.display_name }}</a></td>
+          <td>{{ row.influence_percent }}</td>
+          <td class="muted">{{ row.rank if row.rank else '—' }}</td>
+          <td class="muted">{{ row.state or '—' }}</td>
+          <td class="muted">{{ 'yes' if row.is_controlling else '' }}</td>
+          <td class="{{ 'warn-inline' if row.is_stale else 'muted' }}">
+            {{ row.age_label }} <span class="muted">({{ row.source }})</span>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">
+          Not present in any monitored system.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{# FR-UI-07, role matrix in 01-REQUIREMENTS.md, AS-06 (block suspends a
+   membership, not an account). Which controls appear comes from the view
+   model's permission checks, not from a rule written twice. #}
+{% block content %}
+<h1>{{ squadron.name }} — members</h1>
+{% include "_squadron_nav.html" %}
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Member</th><th>Email</th><th>Role</th><th>Status</th><th>Since</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for member in members %}
+        <tr class="{{ 'blocked' if member.is_blocked else '' }}">
+          <td>{{ member.display_name }}</td>
+          <td class="muted">{{ member.email }}</td>
+          <td>{{ member.role }}</td>
+          <td>
+            {{ member.status }}
+            {% if member.blocked_at %}
+              <span class="muted">{{ member.blocked_at.strftime('%Y-%m-%d') }}</span>
+            {% endif %}
+          </td>
+          <td class="muted">{{ member.granted_at.strftime('%Y-%m-%d') }}</td>
+          <td class="actions">
+            {% if member.can_promote_to %}
+              <form method="post"
+                    action="/squadrons/{{ squadron.slug }}/members/{{ member.user_id }}/role"
+                    class="inline">
+                <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                <select name="role" aria-label="Role for {{ member.display_name }}">
+                  {% for role_name in member.can_promote_to %}
+                    <option value="{{ role_name }}">{{ role_name }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">Set role</button>
+              </form>
+            {% endif %}
+            {% if member.can_block %}
+              <form method="post"
+                    action="/squadrons/{{ squadron.slug }}/members/{{ member.user_id }}/block"
+                    class="inline">
+                <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                <input type="hidden" name="blocked"
+                       value="{{ 'false' if member.is_blocked else 'true' }}">
+                <button type="submit" class="{{ '' if member.is_blocked else 'danger' }}">
+                  {{ 'Unblock' if member.is_blocked else 'Block' }}
+                </button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No members yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<p class="muted">
+  Blocking suspends a membership in this squadron only. It does not disable
+  the account, and data the member already uploaded is retained.
+</p>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{# Renders a refused action using the error codes in 05-API.md. #}
+{% block content %}
+<section class="card narrow">
+  <h1>Not available</h1>
+  <p>{{ detail }}</p>
+  <p class="muted">Code: {{ code }}</p>
+  <p><a class="button" href="/">Back to the dashboard</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{# FR-ATR-07/08: observed delta, contributing actions, explained score and
+   residual. Domain rule 8: the score is ordinal — it is never rendered as a
+   percentage and never as a prediction. The only percentage here is the
+   share of an *observed* movement, and it sits under the caveat that says
+   the split is an interpretation. #}
+{% if panel.is_empty %}
+  <p class="muted">
+    Nothing has been attributed for this tick yet. Attribution runs after the
+    tick is resolved, so a tick detected in the last few minutes may not have
+    a panel until the next worker cycle.
+  </p>
+{% else %}
+  <table>
+    <thead>
+      <tr>
+        <th>System</th>
+        <th>Faction</th>
+        <th title="Fact: the resolved influence change across this tick">Observed</th>
+        <th title="Ordinal rank of recorded squadron activity. Not a percentage.">Score</th>
+        <th title="Interpretation: the part of the observed movement our records do not account for">Unaccounted</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in panel.moved_rows %}
+        <tr{% if row.is_divergent %} class="row-flagged"{% endif %}>
+          <td>
+            <a href="/systems/{{ row.system_address }}?squadron={{ squadron_slug }}">
+              {{ row.system_name or row.system_address }}
+            </a>
+          </td>
+          <td>
+            <a href="/factions/{{ row.faction_id }}?squadron={{ squadron_slug }}">{{ row.faction_name }}</a>
+            {% if row.is_divergent %}<span class="tag tag-hostile">flagged</span>{% endif %}
+          </td>
+          <td class="{{ 'delta-up' if row.observed_delta and row.observed_delta > 0 else ('delta-down' if row.observed_delta and row.observed_delta < 0 else 'muted') }}">
+            {{ row.observed_delta_label }}
+          </td>
+          <td class="{{ 'muted' if row.activity_count == 0 }}">
+            {{ row.score_label if row.activity_count else '—' }}
+          </td>
+          <td>
+            {{ row.residual_label }}
+            {% if row.is_unaccounted %}
+              <span class="tag">all unaccounted</span>
+            {% elif row.share_percent %}
+              <span class="muted">({{ row.share_percent }}% explained)</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.contributions %}
+              <details>
+                <summary>{{ row.activity_count }} recorded</summary>
+                <ul class="plain">
+                  {% for item in row.contributions %}
+                    <li>
+                      {{ item.type_label }} &times;{{ item.count }}
+                      <span class="muted">{{ item.magnitude_label }}</span>
+                      <span class="tag">{{ item.score_label }}</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% else %}
+              <span class="muted">none</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No cell moved in this tick.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="muted">{{ panel.caveat }}</p>
+  <p class="muted">
+    Observed change is in influence points. The score ranks what our pilots
+    did, weighted by activity type — it is a rank, not a quantity of
+    influence, and two scores are only comparable with each other. Model
+    version {{ panel.model_version }}.
+  </p>
+{% endif %}

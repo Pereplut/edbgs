@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{# UC-04 2a: an ambiguous name yields candidates with coordinates and
+   population so the officer disambiguates, rather than the server guessing. #}
+{% block content %}
+<h1>Which "{{ typed }}"?</h1>
+<p class="muted">
+  EDSM returned more than one match. System names are not unique, and it is
+  the address that gets stored — so pick the right one.
+</p>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>System</th><th>Address</th><th>Coordinates</th>
+        <th>Population</th><th>Allegiance</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for candidate in candidates %}
+        <tr>
+          <td>{{ candidate.name }}</td>
+          <td class="muted"><code>{{ candidate.system_address }}</code></td>
+          <td class="muted">{{ candidate.coordinates }}</td>
+          <td class="muted">{{ '{:,}'.format(candidate.population) if candidate.population else '—' }}</td>
+          <td class="muted">{{ candidate.allegiance or '—' }}</td>
+          <td class="actions">
+            <form method="post" action="/squadrons/{{ squadron_slug }}/systems" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+              <input type="hidden" name="system_address" value="{{ candidate.system_address }}">
+              <input type="hidden" name="priority" value="{{ priority }}">
+              <input type="hidden" name="note" value="{{ note }}">
+              <button type="submit">Monitor this one</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<p><a href="/squadrons/{{ squadron_slug }}/systems">Cancel</a></p>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{# FR-AUTH-01/02, NFR-PRIV-04, UC-11 step 3. #}
+{% block content %}
+{% set privacy_notice_version = invitation.privacy_notice_version %}
+<section class="card">
+  <h1>Join {{ invitation.squadron_name }}</h1>
+  <p>
+    You have been invited as <strong>{{ invitation.role }}</strong> at
+    <strong>{{ invitation.email }}</strong>. This link works once and expires
+    {{ invitation.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC.
+  </p>
+
+  {% if invitation.requires_sign_in and not signed_in_as %}
+    <p class="warn">
+      An account already exists for this address. Sign in first, then open
+      this link again to join the squadron.
+    </p>
+    <p><a class="button" href="/login?next=/invite/{{ token }}">Sign in</a></p>
+
+  {% elif signed_in_as %}
+    {% if signed_in_as == invitation.email %}
+      <form method="post" action="/invite/{{ token }}">
+        <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+        {% if not page.user.privacy_notice_acknowledged %}
+          {% include "_privacy_notice.html" %}
+          <label class="check">
+            <input type="checkbox" name="privacy_ack" value="yes" required>
+            I have read and acknowledge the privacy notice.
+          </label>
+        {% endif %}
+        <button type="submit">Join as {{ invitation.role }}</button>
+      </form>
+    {% else %}
+      <p class="warn">
+        You are signed in as {{ signed_in_as }}, but this invitation was issued
+        to {{ invitation.email }}. Sign out and sign in as the invited account.
+      </p>
+    {% endif %}
+
+  {% else %}
+    <form method="post" action="/invite/{{ token }}">
+      <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+
+      <label for="display_name">Display name</label>
+      <input id="display_name" name="display_name" type="text" required>
+
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password"
+             autocomplete="new-password" minlength="12" required>
+      <p class="hint">At least 12 characters.</p>
+
+      {% include "_privacy_notice.html" %}
+
+      <label class="check">
+        <input type="checkbox" name="privacy_ack" value="yes" required>
+        I have read and acknowledge the privacy notice.
+      </label>
+
+      <button type="submit">Create account and join</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

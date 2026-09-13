@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{# FR-MON-03/04/05, UC-04. EDSM resolution and backfill arrive in Phase 3;
+   this page adds and removes by SystemAddress. #}
+{% block content %}
+<h1>{{ squadron_name }} — monitored systems</h1>
+<nav class="subnav">
+  <a href="/squadrons/{{ squadron_slug }}/members">Members</a>
+  <a href="/squadrons/{{ squadron_slug }}/systems">Monitored systems</a>
+  <a href="/squadrons/{{ squadron_slug }}/settings">Settings</a>
+</nav>
+
+<section class="card">
+  <p class="muted">
+    Only these systems are ingested. The effective filter is the union across
+    every squadron, so a system another squadron already watches costs nothing
+    to add here.
+  </p>
+  <p class="muted">
+    <a href="/systems?squadron={{ squadron_slug }}">See the data</a> these
+    systems have collected.
+  </p>
+  <table>
+    <thead>
+      <tr><th>System</th><th>Address</th><th>Priority</th><th>Note</th><th>Observations</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for system in systems %}
+        <tr>
+          <td>{{ system.display_name }}</td>
+          <td class="muted"><code>{{ system.system_address }}</code></td>
+          <td class="muted">{{ system.priority if system.priority is not none else '—' }}</td>
+          <td class="muted">{{ system.note or '—' }}</td>
+          <td class="muted">{{ system.presence_observations }}</td>
+          <td class="actions">
+            {% if viewer_is_officer %}
+              <form method="post"
+                    action="/squadrons/{{ squadron_slug }}/systems/{{ system.system_address }}/remove"
+                    class="inline">
+                <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                <button type="submit" class="danger">Stop monitoring</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">
+          No systems monitored yet — uploads will store nothing until one is added.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if viewer_is_officer %}
+<section class="card">
+  <h2>Add a system</h2>
+  <p class="muted">
+    By name — resolved against EDSM before it is accepted — or by
+    <code>SystemAddress</code> if you have it. An ambiguous name asks which
+    one you meant. Removing a system stops ingestion and keeps everything
+    already collected.
+  </p>
+  <form method="post" action="/squadrons/{{ squadron_slug }}/systems" class="row">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <label for="system">System name or address</label>
+    <input id="system" name="system" type="text" placeholder="Ngalinn" required>
+    <label for="priority">Priority</label>
+    <input id="priority" name="priority" type="text" placeholder="1">
+    <label for="note">Note</label>
+    <input id="note" name="note" type="text">
+    <button type="submit">Monitor</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

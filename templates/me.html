@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{# FR-AUTH-04/05/06/08, NFR-PRIV-04. 05-API.md `GET /me`. #}
+{% block content %}
+<h1>Profile</h1>
+
+<section class="card">
+  <h2>Account</h2>
+  <dl class="kv">
+    <dt>Email</dt><dd>{{ page.user.email }}</dd>
+    <dt>Display name</dt><dd>{{ page.user.display_name }}</dd>
+    <dt>Privacy notice</dt>
+    <dd>
+      {% if privacy_notice_accepted_at %}
+        version {{ privacy_notice_version }},
+        acknowledged {{ privacy_notice_accepted_at.strftime('%Y-%m-%d %H:%M') }} UTC
+      {% else %}
+        <span class="warn-inline">not acknowledged — uploading is blocked</span>
+      {% endif %}
+    </dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Change password</h2>
+  <p class="muted">Changing your password signs out every other session.</p>
+  <form method="post" action="/me/password">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+
+    <label for="current_password">Current password</label>
+    <input id="current_password" name="current_password" type="password"
+           autocomplete="current-password" required>
+
+    <label for="new_password">New password</label>
+    <input id="new_password" name="new_password" type="password"
+           autocomplete="new-password" minlength="12" required>
+
+    <button type="submit">Change password</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Commanders</h2>
+  <p class="muted">
+    A commander is identified by its Frontier ID and binds to exactly one
+    account. Find yours in the <code>Commander</code> line of a journal file.
+  </p>
+  {% if cmdrs %}
+    <table>
+      <thead>
+        <tr><th>FID</th><th>Name</th><th>Bound</th><th>Last seen</th></tr>
+      </thead>
+      <tbody>
+        {% for cmdr in cmdrs %}
+          <tr>
+            <td><code>{{ cmdr.fid }}</code></td>
+            <td>{{ cmdr.name or '—' }}{% if cmdr.is_quarantined %}
+              <span class="warn-inline">quarantined</span>{% endif %}</td>
+            <td>{{ cmdr.bound_at.strftime('%Y-%m-%d') }}</td>
+            <td>{{ cmdr.last_seen_at.strftime('%Y-%m-%d') if cmdr.last_seen_at else '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No commanders bound yet.</p>
+  {% endif %}
+
+  <form method="post" action="/me/cmdrs" class="row">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <label for="fid">Frontier ID</label>
+    <input id="fid" name="fid" type="text" placeholder="F2899320" required>
+    <label for="cmdr_name">Name (optional)</label>
+    <input id="cmdr_name" name="name" type="text">
+    <button type="submit">Bind commander</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>API tokens</h2>
+  <p class="muted">
+    Used by the EDMC plugin and API clients. A token is shown once at creation
+    and stored only as a hash. A <code>read</code> token cannot ingest; an
+    <code>ingest</code> token cannot read.
+  </p>
+  {% if tokens %}
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Scopes</th><th>Created</th><th>Last used</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for token in tokens %}
+          <tr class="{{ 'revoked' if token.is_revoked else '' }}">
+            <td>{{ token.name }}</td>
+            <td>{{ token.scopes | join(', ') }}</td>
+            <td>{{ token.created_at.strftime('%Y-%m-%d') }}</td>
+            <td>{{ token.last_used_at.strftime('%Y-%m-%d %H:%M') if token.last_used_at else 'never' }}</td>
+            <td class="actions">
+              {% if token.is_revoked %}
+                <span class="muted">revoked</span>
+              {% else %}
+                <form method="post" action="/me/tokens/{{ token.id }}/revoke" class="inline">
+                  <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                  <button type="submit" class="danger">Revoke</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No tokens yet.</p>
+  {% endif %}
+
+  <form method="post" action="/me/tokens" class="row">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+    <label for="token_name">Name</label>
+    <input id="token_name" name="name" type="text" placeholder="EDMC on desktop" required>
+    {% for scope_name in scopes %}
+      <label class="check">
+        <input type="checkbox" name="scope" value="{{ scope_name }}"> {{ scope_name }}
+      </label>
+    {% endfor %}
+    <button type="submit">Create token</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{# FR-UI-02, FR-UI-05, UC-06. Sorting is done server-side over resolved
+   values — home-faction influence and data age are computed, not stored. #}
+{% block content %}
+<h1>{{ squadron_name }} — monitored systems</h1>
+
+<nav class="subnav">
+  <span class="muted">Sort:</span>
+  {% for key, label in [('influence','Home influence'), ('age','Data age'), ('name','Name'), ('priority','Priority')] %}
+    <a href="/systems?squadron={{ squadron_slug }}&amp;sort={{ key }}"
+       class="{{ 'chip chip-active' if sort == key else 'chip' }}">{{ label }}</a>
+  {% endfor %}
+  <a href="/squadrons/{{ squadron_slug }}/systems">Edit list</a>
+</nav>
+
+{% if not has_home_faction %}
+  <p class="warn">
+    This squadron has no home faction set, so there is nothing to sort by and
+    nothing to highlight. Set one in
+    <a href="/squadrons/{{ squadron_slug }}/settings">settings</a>.
+  </p>
+{% endif %}
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>System</th><th>Home influence</th><th>Rank</th><th>State</th>
+        <th>Controlled by</th><th>Factions</th><th>Data age</th><th>Priority</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr class="{{ 'stale' if row.is_stale else '' }}">
+          <td>
+            <a href="/systems/{{ row.system_address }}?squadron={{ squadron_slug }}">{{ row.display_name }}</a>
+            {% if row.note %}<span class="muted">— {{ row.note }}</span>{% endif %}
+          </td>
+          <td>{{ row.home_influence_percent }}</td>
+          <td class="muted">{{ row.home_rank if row.home_rank else '—' }}</td>
+          <td class="muted">{{ row.home_state or '—' }}</td>
+          <td class="muted">{{ row.controlling_faction or '—' }}</td>
+          <td class="muted">{{ row.faction_count }}</td>
+          <td class="{{ 'warn-inline' if row.is_stale else 'muted' }}">
+            {{ row.age_label }}{% if row.is_stale and row.has_data %} — stale{% endif %}
+          </td>
+          <td class="muted">{{ row.priority if row.priority is not none else '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="muted">
+          No systems monitored yet.
+          <a href="/squadrons/{{ squadron_slug }}/systems">Add one</a> — uploads
+          store nothing until at least one system is on the list.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<p class="muted">
+  Every value shows its age. Anything older than about two ticks is marked
+  stale; a system with no data at all has never been visited or backfilled.
+</p>
+{% endblock %}

@@ -1,0 +1,49 @@
+# Line-ending policy.
+#
+# Normalise text to LF in the repository. Everything here runs in Linux
+# containers, so the working copy is checked out with LF too rather than
+# native: a CRLF shell script is not executable inside the image, and a CRLF
+# Dockerfile heredoc does not parse.
+
+* text=auto eol=lf
+
+# Python and the templates/config it ships with.
+*.py        text eol=lf
+*.pyi       text eol=lf
+*.mako      text eol=lf
+*.html      text eol=lf
+*.css       text eol=lf
+*.js        text eol=lf
+*.md        text eol=lf
+*.sh        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.toml      text eol=lf
+*.ini       text eol=lf
+*.cfg       text eol=lf
+Dockerfile  text eol=lf
+Caddyfile   text eol=lf
+.env.example text eol=lf
+.dockerignore text eol=lf
+
+# Test fixtures are byte-exact evidence, never text to be normalised.
+#
+# `edbgs.ingest.dedup.file_sha256` hashes the whole uploaded file and stores
+# the digest on `journal_file.sha256`; `dedup_hash` does the same per event.
+# Rewriting a single newline changes every one of those digests and silently
+# breaks idempotent re-upload. Journals are also the game's own output — a
+# fixture that git has edited is no longer a sample of what the game writes.
+#
+# These paths are gitignored (see .gitignore); the rules stand so that a file
+# force-added back, or a new fixture tree, cannot be normalised by accident.
+tests/fixtures/**   -text
+*.log               -text
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.gz  binary
+*.zip binary

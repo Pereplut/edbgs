@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{# FR-UI-06, FR-ING-01/02, UC-01. #}
+{% block content %}
+<h1>Upload journals</h1>
+
+<section class="card">
+  <p class="muted">
+    Journal files live in <code>%USERPROFILE%\Saved Games\Frontier Developments\Elite Dangerous</code>.
+    Select as many as you like — up to {{ max_files }} files,
+    {{ '%.0f'|format(max_file_mb) }} MB each and {{ '%.0f'|format(max_request_mb) }} MB per upload.
+    Re-uploading a file you have already sent is harmless: nothing is stored twice.
+  </p>
+
+  <form method="post" action="/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+
+    <label for="files">Journal files</label>
+    <input id="files" name="files" type="file" multiple accept=".log,.json" required>
+
+    <label class="check">
+      <input type="checkbox" name="bind_unknown" value="yes">
+      Bind unrecognised commanders in these files to my account
+    </label>
+    <p class="hint">
+      A commander belongs to exactly one account. Leave this unticked if you are
+      uploading somebody else's files — they will be refused rather than claimed.
+    </p>
+
+    <button type="submit">Upload</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>What gets stored</h2>
+  <p class="muted">
+    Only events for systems this deployment monitors, and only from the stored
+    whitelist. Credits, cargo, loadouts, materials and chat are dropped before
+    anything is written — not hidden on display. Your commander's position is
+    kept as a bare timeline (system, station, time) so that events which carry
+    no system of their own can be placed.
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title }} · {{ project_name }}</title>
+  <link rel="stylesheet" href="/static/edbgs.css">
+  {# Vendored, not from a CDN: the CSP allows scripts from 'self' only
+     (NFR-SEC-02). See static/vendor/README.md for the version and digest. #}
+  <script src="/static/vendor/htmx-2.0.4.min.js" defer></script>
+</head>
+<body>
+{% if page.user %}
+<header class="topbar">
+  <a class="brand" href="/">{{ project_name }}</a>
+  <nav class="squadrons">
+    {% for squadron in page.squadrons %}
+      <a href="/squadrons/{{ squadron.slug }}/members"
+         class="chip{% if squadron.slug == page.active_slug %} chip-active{% endif %}">
+        {{ squadron.name }} <span class="role">{{ squadron.role }}</span>
+      </a>
+    {% else %}
+      <span class="muted">No squadrons yet</span>
+    {% endfor %}
+  </nav>
+  <nav class="account">
+    <a href="/systems">Systems</a>
+    <a href="/factions">Factions</a>
+    <a href="/ticks">Ticks</a>
+    <a href="/upload">Upload</a>
+    <a href="/squadrons">Squadrons</a>
+    <a href="/me">{{ page.user.display_name }}</a>
+    {% if page.is_admin %}
+      <a href="/admin/users">Users</a>
+      <a href="/admin/audit">Audit</a>
+    {% endif %}
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+      <button type="submit" class="linkish">Sign out</button>
+    </form>
+  </nav>
+</header>
+{% endif %}
+
+<main class="page">
+  {% for flash in page.flashes %}
+    <div class="flash flash-{{ flash.level }}">
+      <p>{{ flash.text }}</p>
+      {% if flash.copyable %}
+        <code class="copyable">{{ flash.copyable }}</code>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <span>{{ project_name }} — private squadron BGS tracker. All times UTC.</span>
+</footer>
+</body>
+</html>
