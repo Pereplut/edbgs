@@ -26,7 +26,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edbgs.api.html._responses import redirect
-from edbgs.api.html.attribution_queries import review_panel
 from edbgs.api.html.flash import error, success
 from edbgs.api.html.templating import render_page
 from edbgs.auth import permissions, queries, service
@@ -43,6 +42,7 @@ from edbgs.auth.errors import ServiceError, not_found
 from edbgs.auth.principal import Principal
 from edbgs.bgs import presence as bgs
 from edbgs.bgs.attribution import DIVERGENCE_TOLERANCE
+from edbgs.bgs.panels import review_panel
 from edbgs.models.enums import Role
 from edbgs.views.identity import (
     VISIBILITY_CHOICES,

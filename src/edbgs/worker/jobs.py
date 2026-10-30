@@ -145,7 +145,12 @@ async def ingest_upload(
                         uploaded_by=job.user_id,
                         cmdr=cmdr,
                         ingest_job_id=job_id,
-                        source=JournalSource.upload,
+                        # `journal_file.source` distinguishes an upload from
+                        # a plugin batch (04-DATA-MODEL.md), which is what
+                        # lets an admin invalidate one batch by its origin
+                        # (`FR-ING-16`). Defaulted rather than required so a
+                        # task enqueued by an older `web` still parses.
+                        source=JournalSource(str(entry.get("source", "upload"))),
                         redis=redis,
                     )
                 )

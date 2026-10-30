@@ -131,6 +131,12 @@ Journal parser (Pydantic discriminated unions), galaxy gate, dedup, `cmdr_locati
 
 EDMC plugin (tail, batch, spool, retry, token config), `/api/v1` read endpoints, OpenAPI, token management UI.
 
+*Scope note:* the ingest endpoints are built alongside the read ones, because the plugin has nothing to post to without them — 05-API.md's whole read and ingest tables are implemented, and the **management** table is not (`D-34` for `/me/tokens`; the rest has a CSRF-protected page already and 06-PLAN's own scope line does not ask for it). The token management UI was shipped in Phase 1 with `FR-AUTH-08`, so what Phase 8 adds there is the bearer authentication that makes those tokens worth anything.
+
+*Scope note (`D-33`):* "tail" is EDMC's job. The plugin consumes EDMC's own `journal_entry` callback rather than opening the journal a second time, and re-serialises each entry — safe because event dedup hashes canonical JSON rather than the original text. The plugin therefore filters nothing: the whitelist, the strip and the monitoring filter stay server-side (`D-07`), and a parser change never requires redeploying it.
+
+*Verification note:* "a session's events appear within one batch interval" and "killing the server mid-session loses nothing" are deployment observations in their literal form. What is asserted automatically is the machinery that produces them, in three layers: the plugin's batching, spooling, backoff and `401` stop against a stub (`tests/test_plugin.py`, no EDMC and no network); the server's acceptance, idempotency and refusals (`tests/test_api_ingest.py`); and the seam between them, where the batch the plugin's own batcher closed is posted to the real endpoint and the real reply is handed back to the plugin's own classifier (`tests/test_plugin_integration.py`).
+
 **Done when:**
 - With the plugin installed, a session's events appear on the site within one batch interval without any manual upload.
 - Killing the server mid-session loses nothing: the plugin spools and replays.

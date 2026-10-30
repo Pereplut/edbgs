@@ -24,7 +24,6 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from edbgs.api.html.attribution_queries import conflicts_for_system
 from edbgs.api.html.templating import render_page
 from edbgs.auth.dependencies import (
     CurrentPrincipal,
@@ -35,6 +34,7 @@ from edbgs.auth.dependencies import (
 )
 from edbgs.auth.errors import not_found
 from edbgs.bgs import presence as bgs
+from edbgs.bgs.panels import conflicts_for_system
 from edbgs.models.galaxy import MonitoredSystem
 from edbgs.models.tenancy import Squadron, SquadronFaction
 from edbgs.views.bgs import (

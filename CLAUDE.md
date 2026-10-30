@@ -57,6 +57,8 @@ src/edbgs/
   worker/       # arq jobs and cron
 templates/      # Jinja2, partials/ for HTMX fragments
 static/         # stylesheet and vendored JS; served from our own origin so the CSP needs no 'unsafe-inline'
+plugin/sich/    # the EDMC plugin: copied into EDMC's plugin folder, never imported by the server.
+                # Stdlib only, and it must not import `edbgs` — only `load.py` may touch EDMC or tkinter.
 scripts/        # local dev helpers, not part of a deployment
 migrations/
 tests/

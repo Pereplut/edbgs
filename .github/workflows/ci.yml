@@ -65,7 +65,11 @@ jobs:
         run: ruff check .
 
       - name: Type check (mypy --strict)
-        run: mypy --strict src tests scripts
+        # `plugin` is included because the EDMC plugin ships from this
+        # repository and `NFR-QUAL-01` does not stop at the package
+        # boundary — it is the code most awkward to debug in place, running
+        # inside somebody else's application on a pilot's machine.
+        run: mypy --strict src tests scripts plugin
 
       - name: Test (pytest, fast + db tiers)
         run: pytest -v --maxfail=1

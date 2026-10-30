@@ -1,9 +1,13 @@
 """Bearer-token JSON API (`/api/v1`), per `05-API.md`.
 
-Empty in Phase 0: the first read/ingest endpoints arrive with identity and
-tenancy (Phase 1) and journal ingestion (Phase 2).
+The surface is a mounted FastAPI application rather than a router on the
+main app, so that the published OpenAPI document (`FR-API-04`) describes
+the API alone and failures are JSON here while remaining HTML on the page
+surface. `edbgs.api.v1.app` explains the choice; `edbgs.main` mounts it.
 """
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from edbgs.api.v1.app import API_PREFIX, API_VERSION, create_api
+
+__all__ = ["API_PREFIX", "API_VERSION", "create_api"]

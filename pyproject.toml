@@ -82,7 +82,10 @@ strict = true
 # does at run time.
 # `scripts` is on the path so mypy resolves `healthcheck`, which the
 # tests import directly — it is a standalone tool with no package.
-mypy_path = "src:tests:scripts"
+# `plugin/sich` is on the path because the EDMC plugin imports its own
+# siblings by bare name — EDMC loads `load.py` with the plugin directory on
+# `sys.path`, and the plugin reproduces that itself (`plugin/sich/load.py`).
+mypy_path = "src:tests:scripts:plugin/sich"
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 

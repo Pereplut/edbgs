@@ -5,8 +5,12 @@ FR-AUTH-05/06 (bind 1..n CMDRs by FID; a claimed FID is refused and
 audited) and FR-AUTH-08 (named, scoped API tokens, shown once, revocable).
 
 05-API.md route: `GET /me`. The token and CMDR sub-actions post back to
-paths under it; the JSON equivalents (`POST /DELETE /me/tokens`) arrive with
-the API surface in Phase 8.
+paths under it, and they stay here: `D-34` records why minting a token is
+session-only rather than something a bearer token can do, so the JSON
+equivalents 05-API.md lists (`POST`/`DELETE /me/tokens`) are deliberately
+absent from the Phase 8 API surface. A password and a CSRF token stand
+behind this page (`NFR-SEC-02`); nothing stands behind a leaked plugin
+credential.
 """
 
 from __future__ import annotations

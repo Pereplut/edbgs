@@ -45,6 +45,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # installed. pytest only adds `tests/` on its own.
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+# The EDMC plugin is not part of the `edbgs` package — it is copied into
+# EDMC's plugin folder and imports its own siblings by bare name, the way
+# EDMC loads it. Putting its directory on the path is what lets the suite
+# drive its batching, spooling and retry policy without EDMC installed
+# (`plugin/README.md`, 06-PLAN.md Phase 8).
+sys.path.insert(0, str(REPO_ROOT / "plugin" / "sich"))
+
 # Connection strings for the "real services" tier. These match the
 # credentials/ports the CI workflow's Postgres and Redis service containers
 # publish (see .github/workflows/ci.yml) and are what a local

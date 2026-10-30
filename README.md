@@ -13,7 +13,7 @@ working conventions.
 
 ## Status
 
-**Phase 7 (market) complete**, per `06-PLAN.md`.
+**Phase 8 (plugin and API) complete**, per `06-PLAN.md`.
 
 - Phase 0 — skeleton: application factory, settings, structured logging, `/healthz`, Alembic
   chain, Compose topology (`proxy`, `web`, `worker`, `eddn`, `postgres`, `redis`).
@@ -57,7 +57,26 @@ working conventions.
   the station page with its full commodity table and per-station staleness,
   the commodity search across monitored systems, and carrier flagging.
 
-Not built yet: plugin and JSON API (Phase 8), hardening (Phase 9).
+- Phase 8 — plugin and API: bearer-token authentication for `/api/v1` with
+  the `read`/`ingest` scope split, the published OpenAPI document at
+  `/api/v1/openapi.json`, every read endpoint in `05-API.md`'s table
+  (systems, one system, its tick-bucketed influence series, its
+  visibility-filtered activity, factions, stations, commodity search, ticks,
+  per-tick attribution, `/me`), the ingest endpoints the plugin needs
+  (`journal`, `journal-lines`, `market`, job status), the shared envelope
+  with cursor pagination, 05-API.md's error model as the only failure shape,
+  and the EDMC plugin in `plugin/sich` — batching, a durable SQLite spool,
+  jittered backoff, and a hard stop with a message when a token is revoked.
+
+Not built yet: hardening (Phase 9).
+
+## The EDMC plugin
+
+`plugin/sich` is installed into EDMC's own plugins folder, not deployed with
+the server; `plugin/README.md` covers installing it, the token it needs, and
+how to read its status line. It imports nothing but the standard library,
+which is why the repository's test suite can drive its whole policy without
+EDMC present.
 
 Ticks are **inferred** from observed influence movement and marked provisional: which
 community tick API to use is still an open question (`OQ-02`), and guessing at one would

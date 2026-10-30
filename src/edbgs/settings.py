@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     max_upload_request_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
     max_upload_files: int = Field(default=50, ge=1)
 
+    # --- Plugin ingest (Phase 8) --------------------------------------------
+    # 05-API.md `POST /ingest/journal-lines`: "<= 1000 lines". The plugin
+    # batches every 30 s or 200 lines (`UC-02`), so the cap is five times a
+    # full batch — room for a client that fell behind and is catching up,
+    # without letting one request carry a whole session.
+    max_plugin_batch_lines: int = Field(default=1000, ge=1)
+
     # --- EDDN (Phase 4) -----------------------------------------------------
     eddn_relay_url: str = "tcp://eddn.edcd.io:9500"
     # 03-ARCHITECTURE.md: "a stalled connection (no message for

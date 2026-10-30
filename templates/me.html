@@ -82,6 +82,14 @@
     and stored only as a hash. A <code>read</code> token cannot ingest; an
     <code>ingest</code> token cannot read.
   </p>
+  {# Phase 8: the plugin is the reason most pilots come to this section, and
+     an `ingest` token with no commander bound is refused on its first batch
+     — so both are said here rather than discovered from an error. #}
+  <p class="muted">
+    For the EDMC plugin, create an <code>ingest</code> token and paste it into
+    <strong>File → Settings → Sich</strong>. Bind the commander below first:
+    the plugin cannot claim one for you.
+  </p>
   {% if tokens %}
     <table>
       <thead>

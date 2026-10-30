@@ -31,6 +31,7 @@ from edbgs.api.html.systems import router as systems_router
 from edbgs.api.html.templating import get_environment, render_page, templates_dir
 from edbgs.api.html.ticks import router as ticks_router
 from edbgs.api.html.upload import router as upload_router
+from edbgs.api.v1.app import API_PREFIX, create_api
 from edbgs.auth.dependencies import LoginRequired
 from edbgs.auth.errors import ServiceError
 from edbgs.auth.sessions import read_session
@@ -81,7 +82,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     """Build the ASGI application. Safe to call more than once (e.g. in tests)."""
-    app = FastAPI(title=PROJECT_NAME, lifespan=lifespan)
+    # No schema or docs page on the HTML surface. The answer to `OQ-08`
+    # makes `/login` and `/invite/{token}` the entire unauthenticated
+    # surface, and FastAPI's defaults would otherwise publish the whole
+    # page route table — including the admin paths — to anyone who asked.
+    # The machine surface publishes its own document at
+    # `/api/v1/openapi.json`, which is what `FR-API-04` asks for.
+    app = FastAPI(
+        title=PROJECT_NAME,
+        lifespan=lifespan,
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+    )
 
     static_dir = templates_dir().parent / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
@@ -97,6 +110,11 @@ def create_app() -> FastAPI:
     app.include_router(ticks_router)
     app.include_router(upload_router)
     app.include_router(admin_router)
+
+    # The JSON API is a mounted application, not a prefixed router: it
+    # publishes its own OpenAPI document and renders its own failures as
+    # envelopes rather than pages (`edbgs.api.v1.app` sets out why).
+    app.mount(API_PREFIX, create_api(), name="api_v1")
 
     @app.middleware("http")
     async def security_headers(

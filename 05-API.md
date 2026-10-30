@@ -52,9 +52,9 @@ Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `file_t
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `POST` | `/ingest/journal` | multipart, repeated `files` | ≤ 4 MB/file, ≤ 50 MB/request → `202 {job_id}` |
-| `POST` | `/ingest/journal-lines` | `{cmdr, fid, lines: [str]}` | EDMC plugin; ≤ 1000 lines → `202 {job_id, accepted, duplicates}` |
+| `POST` | `/ingest/journal-lines` | `{cmdr, fid, lines: [str]}` | EDMC plugin; ≤ 1000 lines → `202 {job_id, accepted, duplicates}`. `duplicates` is whole-batch, by content hash (`D-32`): a replay of the identical batch is reported and not re-queued; a partial overlap is queued and deduplicated per event instead. `fid` is the identity and is verified against any `Commander` line in the batch; `cmdr` is display only |
 | `POST` | `/ingest/market` | `Market.json` body or multipart | → `202 {job_id}` |
-| `GET` | `/ingest/jobs/{id}` | — | `{status, progress, per_file: [...], errors: [...]}` |
+| `GET` | `/ingest/jobs/{id}` | — | `{status, progress, per_file: [...], errors: [...]}` — scope `ingest`, not `read`: the caller that needs it is the one that submitted the work, and the plugin holds an `ingest` token only. A job is the caller's own submission rather than squadron-scoped data, so another user's job is `404` |
 
 ### Read (scope `read`)
 
@@ -74,13 +74,15 @@ Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `file_t
 
 ### Management (session or scoped token; role-checked)
 
+*Status (Phase 8):* the read and ingest tables above are implemented. This table is **not** part of v1's JSON surface — 06-PLAN.md's Phase 8 scope is "read endpoints, OpenAPI, token management UI", and every action here has a CSRF-protected page that does it (`FR-UI-07`). The rows stay as the specification of the shape they will take.
+
 | Method | Path | Min role |
 |---|---|---|
 | `POST` / `DELETE` | `/squadrons/{slug}/systems` | officer |
 | `POST` | `/squadrons/{slug}/invitations` | officer (`pilot` only) / admiral (`officer`) |
 | `PATCH` | `/squadrons/{slug}/members/{user_id}` | officer (block pilot) / admiral (role change) |
 | `POST` / `DELETE` | `/squadrons` | admiral |
-| `POST` / `DELETE` | `/me/tokens` | pilot |
+| `POST` / `DELETE` | `/me/tokens` | pilot — **session only, not available to a bearer token** (`D-34`). A token that mints tokens turns one leaked plugin credential into permanent read access that revoking it would not undo |
 | `GET` | `/audit` | officer (own squadron) / admin (all) |
 | `POST` | `/admin/reprocess`, `/admin/purge-raw` | admin |
 
@@ -93,7 +95,7 @@ Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `file_t
 
 ## Pagination and shape
 
-Cursor pagination (`?cursor=`, `limit` ≤ 200) on every list. Envelope:
+Cursor pagination (`?cursor=`, `limit` ≤ 200) on every list — including `/systems`, whose `?page` above is this, not a page number. *Implementation note (Phase 8):* the cursor is keyset wherever the sort key is stored (a tick id, a faction id). `/systems` is the exception and carries a position, because its two sortable columns — home-faction influence and data age — are computed per request from resolved observations and so exist in no index; the monitored set is bounded by design (`NFR-PERF-01`), so the list is resolved once and paged in memory. A cursor the server did not issue is refused rather than treated as page one. Envelope:
 
 ```json
 {"data": [...], "next_cursor": "...", "meta": {"squadron": "upf", "generated_at": "2026-09-04T12:00:00Z"}}

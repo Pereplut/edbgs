@@ -17,12 +17,9 @@ import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import ColumnElement, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
-from edbgs.api.html.attribution_queries import panel_for_tick
 from edbgs.api.html.templating import render_page
-from edbgs.auth import permissions
 from edbgs.auth.dependencies import (
     CurrentPrincipal,
     DbSession,
@@ -34,15 +31,12 @@ from edbgs.auth.errors import not_found
 from edbgs.auth.principal import Principal, SquadronMembership
 from edbgs.bgs import presence as bgs
 from edbgs.bgs import ticks as tick_queries
-from edbgs.models.bgs import Activity, PresenceTick, Tick
+from edbgs.bgs.panels import build_activity_panel, panel_for_tick
+from edbgs.models.bgs import PresenceTick, Tick
 from edbgs.models.galaxy import Faction, StarSystem
-from edbgs.models.identity import Cmdr
 from edbgs.views.activity import (
-    ActivityPanel,
-    ActivityTotal,
     TickPresenceRow,
     TickView,
-    to_row,
 )
 
 logger = logging.getLogger(__name__)
@@ -56,82 +50,6 @@ def _squadron(principal: Principal, slug: str | None) -> SquadronMembership:
     if not principal.memberships:
         raise not_found("You are not a member of any squadron.")
     return principal.memberships[0]
-
-
-async def build_activity_panel(
-    session: AsyncSession,
-    *,
-    entry: SquadronMembership,
-    system_address: int | None = None,
-    tick_id: int | None = None,
-    limit: int = 200,
-) -> ActivityPanel:
-    """The activity a viewer may see, in the shape their permissions allow.
-
-    `FR-TEN-06`: `aggregate_only` yields totals per activity type and no
-    names, for anybody; `officers` yields rows to officers and totals to
-    pilots; `members` yields rows to everyone in the squadron.
-    """
-    visibility = entry.squadron.contribution_visibility
-    can_see = permissions.can_view_contributions(entry.rank, visibility)
-
-    # Conditions as a list, reused by both shapes: the two queries must
-    # cover exactly the same rows, and building them from one filter is how
-    # that stays true.
-    conditions: list[ColumnElement[bool]] = []
-    if system_address is not None:
-        conditions.append(Activity.system_address == system_address)
-    if tick_id is not None:
-        conditions.append(Activity.tick_id == tick_id)
-
-    if not can_see:
-        # Totals only. The CMDR columns are never selected, so there is
-        # nothing for a template to leak.
-        totals = await session.execute(
-            select(
-                Activity.activity_type,
-                Activity.unit,
-                func.sum(Activity.magnitude),
-                func.count(Activity.id),
-            )
-            .where(*conditions)
-            .group_by(Activity.activity_type, Activity.unit)
-            .order_by(func.sum(Activity.magnitude).desc())
-        )
-        return ActivityPanel(
-            visibility=visibility.value,
-            can_see_cmdrs=False,
-            totals=[
-                ActivityTotal(
-                    activity_type=activity_type.value,
-                    unit=unit.value,
-                    total=float(total or 0),
-                    count=int(count),
-                )
-                for activity_type, unit, total, count in totals
-            ],
-        )
-
-    beneficiary = select(Faction.id, Faction.name).subquery("beneficiary")
-    harmed = select(Faction.id, Faction.name).subquery("harmed")
-    statement = (
-        select(Activity, Cmdr.name, beneficiary.c.name, harmed.c.name)
-        .where(*conditions)
-        .outerjoin(Cmdr, Cmdr.id == Activity.cmdr_id)
-        .outerjoin(beneficiary, beneficiary.c.id == Activity.beneficiary_faction_id)
-        .outerjoin(harmed, harmed.c.id == Activity.harmed_faction_id)
-        .order_by(Activity.occurred_at.desc())
-        .limit(limit)
-    )
-    rows = await session.execute(statement)
-    return ActivityPanel(
-        visibility=visibility.value,
-        can_see_cmdrs=True,
-        rows=[
-            to_row(activity, cmdr_name=cmdr_name, beneficiary=good, harmed=bad)
-            for activity, cmdr_name, good, bad in rows
-        ],
-    )
 
 
 @router.get("/ticks", response_class=HTMLResponse)

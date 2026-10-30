@@ -115,6 +115,12 @@ class JournalFile(Base):
             name="uq_journal_file_cmdr_id_fileheader_timestamp_part",
         ),
         Index("ix_journal_file_ingest_job_id", "ingest_job_id"),
+        # Answers "have I already stored these exact bytes for this
+        # commander" for a plugin batch, which is how
+        # `/ingest/journal-lines` reports `duplicates` without parsing the
+        # batch (`D-32`). Not unique: a repeat *upload* of a file is
+        # allowed and short-circuits to per-event dedup.
+        Index("ix_journal_file_cmdr_id_sha256", "cmdr_id", "sha256"),
     )
 
 
