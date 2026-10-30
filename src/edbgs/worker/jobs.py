@@ -26,7 +26,9 @@ from edbgs.ingest.monitoring import load_monitored_systems
 from edbgs.ingest.pipeline import FileResult, ingest_journal_file
 from edbgs.ingest.upload import mark_finished, mark_running
 from edbgs.logging import log_extra
-from edbgs.models.enums import JournalFileStatus, JournalSource
+from edbgs.market.ingest import apply_snapshot
+from edbgs.market.parser import MarketParseError, parse_market_file
+from edbgs.models.enums import JournalFileStatus, JournalSource, MarketSource
 from edbgs.models.identity import Cmdr
 from edbgs.models.ingest import IngestJob
 from edbgs.models.session import session_scope
@@ -88,12 +90,13 @@ async def read_heartbeat_age_seconds(redis: Redis) -> float | None:
     return (datetime.now(UTC) - last).total_seconds()
 
 
-async def ingest_journals(
+async def ingest_upload(
     ctx: dict[str, Any],
     job_id: int,
     files: list[dict[str, Any]],
+    markets: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Parse an accepted batch of journal files (`FR-ING-04`, `UC-01` step 5).
+    """Parse an accepted batch of journals and market files (`FR-ING-04`, `UC-01` step 5).
 
     One arq task per *batch* rather than per file: the files are processed in
     sequence by a single writer, so the `ingest_job` row has one updater and
@@ -156,6 +159,21 @@ async def ingest_journals(
                 )
             )
 
+    # Markets last, and deliberately so: a `Market.json` for a station we
+    # have never seen is refused because its carrier status is unknowable
+    # (`FR-MKT-03`), and the journal uploaded beside it is what creates that
+    # station. Parsing journals first means one batch containing both
+    # succeeds, where the other order would reject the market and tell the
+    # pilot to upload the journal they had just sent.
+    for market in markets or []:
+        results.append(
+            await _ingest_market_file(
+                settings.database_url,
+                filename=str(market["filename"]),
+                data=bytes(market["data"]),
+            )
+        )
+
     async with session_scope(settings.database_url) as session:
         job = await session.get(IngestJob, job_id)
         if job is not None:
@@ -172,6 +190,58 @@ async def ingest_journals(
         "events_stored": stored,
         "per_file": [result.as_progress() for result in results],
     }
+
+
+async def _ingest_market_file(
+    database_url: str, *, filename: str, data: bytes
+) -> FileResult:
+    """Parse and store one `Market.json`, reporting it like any other file.
+
+    One transaction per file, for the same reason journals get one: a market
+    that fails must not roll back the files ingested beside it
+    (`FR-ING-02`). The snapshot write itself is transactional inside that —
+    `market_item` rows are deleted and reinserted together, so a reader never
+    sees a half-replaced market.
+    """
+    try:
+        snapshot = parse_market_file(data)
+    except MarketParseError as exc:
+        return FileResult(
+            filename=filename,
+            status=JournalFileStatus.rejected,
+            error=str(exc),
+        )
+
+    try:
+        async with session_scope(database_url) as session:
+            outcome = await apply_snapshot(
+                session,
+                snapshot,
+                source=MarketSource.journal,
+                # No commander: a `Market.json` names none (`AcceptedMarket`).
+                cmdr_id=None,
+            )
+    except Exception as exc:  # noqa: BLE001 - one bad file must not kill the batch
+        logger.exception("market.file_failed", extra=log_extra(filename=filename))
+        return FileResult(
+            filename=filename,
+            status=JournalFileStatus.failed,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+
+    if not outcome.stored:
+        return FileResult(
+            filename=filename,
+            status=JournalFileStatus.rejected,
+            error=outcome.message,
+        )
+    return FileResult(
+        filename=filename,
+        status=JournalFileStatus.done,
+        events_read=outcome.item_count,
+        events_stored=outcome.item_count,
+        note=outcome.message,
+    )
 
 
 async def backfill_edsm_system(
@@ -366,7 +436,7 @@ __all__ = [
     "detect_and_resolve_ticks",
     "expire_stale_missions",
     "heartbeat",
-    "ingest_journals",
+    "ingest_upload",
     "poll_edsm",
     "read_heartbeat_age_seconds",
     "write_heartbeat",

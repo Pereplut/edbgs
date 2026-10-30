@@ -36,7 +36,7 @@ from edbgs.auth.dependencies import (
 from edbgs.auth.errors import not_found
 from edbgs.ingest.upload import UploadedFile, accept_upload, load_job
 from edbgs.views.ingest import IngestJobView
-from edbgs.worker.queue import QueueUnavailableError, enqueue_journal_ingest
+from edbgs.worker.queue import QueueUnavailableError, enqueue_upload
 
 logger = logging.getLogger(__name__)
 
@@ -121,11 +121,20 @@ async def upload_submit(
         {"filename": file.filename, "data": file.data, "cmdr_id": file.cmdr_id}
         for file in outcome.accepted
     ]
+    market_payload = [
+        {"filename": market.filename, "data": market.data}
+        for market in outcome.markets
+    ]
     try:
         # Flush the job row before enqueuing: a worker can pick the task up
         # the instant it is queued, and it must find the row already there.
         await db.flush()
-        await enqueue_journal_ingest(settings, job_id=outcome.job_id, files=payload)
+        await enqueue_upload(
+            settings,
+            job_id=outcome.job_id,
+            files=payload,
+            markets=market_payload,
+        )
     except QueueUnavailableError:
         # The transaction is rolled back by the session scope, so no orphan
         # job row survives to be polled forever.
@@ -137,10 +146,11 @@ async def upload_submit(
             "user_id": principal.user.id,
             "job_id": outcome.job_id,
             "accepted": len(outcome.accepted),
+            "markets": len(outcome.markets),
             "rejected": len(outcome.rejected),
         },
     )
-    message = f"{len(outcome.accepted)} file(s) queued."
+    message = f"{len(outcome.accepted) + len(outcome.markets)} file(s) queued."
     if outcome.rejected:
         message += f" {len(outcome.rejected)} refused — see the results below."
     return redirect(f"/jobs/{outcome.job_id}", settings, success(message))

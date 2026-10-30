@@ -99,6 +99,10 @@ class FileResult:
     error: str | None = None
     journal_file_id: int | None = None
     unknown_event_names: list[str] = field(default_factory=list)
+    # Set by the market path (Phase 7), which counts commodity lines rather
+    # than events and therefore cannot be summarised by the journal
+    # counters. When present it *is* the summary the pilot reads.
+    note: str | None = None
 
     def as_progress(self) -> dict[str, object]:
         return {
@@ -116,6 +120,7 @@ class FileResult:
             "missions_touched": self.missions_touched,
             "conflicts_recorded": self.conflicts_recorded,
             "error": self.error,
+            "note": self.note,
         }
 
 

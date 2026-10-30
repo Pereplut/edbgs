@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{# FR-MKT-01/03/04, FR-UI-05. One station and its full commodity table. #}
+{% block content %}
+<h1>
+  {{ station.name }}
+  {% if station.is_carrier %}<span class="tag">fleet carrier</span>{% endif %}
+</h1>
+
+<nav class="subnav">
+  {% if station.system_address %}
+    <a href="/systems/{{ station.system_address }}?squadron={{ squadron_slug }}">
+      {{ system_name or 'System' }}
+    </a>
+  {% endif %}
+  <a href="/market?squadron={{ squadron_slug }}">Commodity search</a>
+</nav>
+
+{% if station.is_carrier %}
+  <p class="warn">
+    Fleet carrier. Carrier markets are kept but are excluded from default
+    searches and from every BGS calculation — a carrier moves, and its
+    prices move with it.
+  </p>
+{% endif %}
+
+<section class="card">
+  <dl class="kv">
+    <dt>Market ID</dt><dd><code>{{ station.market_id }}</code></dd>
+    <dt>Type</dt><dd>{{ station.station_type or '—' }}</dd>
+    <dt>System</dt><dd>{{ system_name or '—' }}</dd>
+    <dt>Distance</dt>
+    <dd>{{ '{:,.0f} ls'.format(station.distance_ls) if station.distance_ls else '—' }}</dd>
+    <dt>Largest pad</dt><dd>{{ station.pads }}</dd>
+    <dt>Market captured</dt>
+    <dd class="{{ 'stale' if station.is_stale else '' }}">
+      {% if station.has_market %}
+        {{ station.age_label }}
+        <span class="muted">
+          ({{ station.captured_at.strftime('%Y-%m-%d %H:%M UTC') }}, {{ station.source.value }})
+        </span>
+      {% else %}
+        never
+      {% endif %}
+    </dd>
+    <dt>Commodities</dt><dd>{{ station.item_count }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Market</h2>
+  {% if not station.has_market %}
+    <p class="muted">
+      No market has been captured for this station. Dock, open the commodity
+      market in-game, and upload the <code>Market.json</code> the game writes
+      from the <a href="/upload">upload page</a>.
+    </p>
+  {% else %}
+    {% if station.is_stale %}
+      <p class="warn">
+        This snapshot is {{ station.age_label }}. Prices, stock and demand all
+        move between ticks — treat it as a hint, not a quote.
+      </p>
+    {% endif %}
+    <table>
+      <thead>
+        <tr>
+          <th>Commodity</th>
+          <th>Category</th>
+          <th class="num">Buy</th>
+          <th class="num">Sell</th>
+          <th class="num">Mean</th>
+          <th class="num">Stock</th>
+          <th class="num">Demand</th>
+          {% if station.flags_known %}<th>Economy</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+          <tr>
+            <td>
+              {{ line.display_name }}
+              {% if line.is_rare %}<span class="tag">rare</span>{% endif %}
+            </td>
+            <td class="muted">{{ line.category or '—' }}</td>
+            <td class="num">{{ '{:,}'.format(line.buy_price) if line.sells else '—' }}</td>
+            <td class="num">{{ '{:,}'.format(line.sell_price) if line.buys else '—' }}</td>
+            <td class="num muted">{{ '{:,}'.format(line.mean_price) if line.mean_price else '—' }}</td>
+            <td class="num">{{ '{:,}'.format(line.stock) if line.sells else '—' }}</td>
+            <td class="num">{{ '{:,}'.format(line.demand) if line.buys else '—' }}</td>
+            {% if station.flags_known %}
+              <td class="muted">
+                {% if line.is_producer %}produces{% endif %}
+                {% if line.is_producer and line.is_consumer %} / {% endif %}
+                {% if line.is_consumer %}consumes{% endif %}
+                {% if not line.is_producer and not line.is_consumer %}—{% endif %}
+              </td>
+            {% endif %}
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="{{ 8 if station.flags_known else 7 }}" class="muted">
+              This market was captured with no commodities in it.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not station.flags_known %}
+      {# D-31: commodity/3 carries no producer/consumer flags, so the
+         column is omitted rather than rendered as a row of falses. #}
+      <p class="muted">
+        This snapshot came from EDDN, which does not report whether the
+        station produces or consumes a commodity. Upload a
+        <code>Market.json</code> from a dock here to fill that in.
+      </p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -156,6 +156,12 @@ Index: `(commodity_id, demand DESC) WHERE demand > 0`, `(commodity_id, stock DES
 
 Adding price history later = a new insert-only `market_item_history` table; read paths above stay unchanged.
 
+*Added in Phase 7:* `market_state.source` is its own two-member enum (`market_source`) rather than a reuse of `observation_source`. EDSM publishes no market data, so a third member would be a state the code must handle and the galaxy can never produce.
+
+*Note on EDDN (`D-31`):* `commodity/3` carries no numeric commodity id, no `SystemAddress` and no `StationType`. `commodity.id` is the game id, so an EDDN line is storable only for a commodity some `Market.json` has already introduced; the journal's `$platinum_name;` and EDDN's `platinum` are joined by `edbgs.market.parser.normalise_symbol`, which strips the game's decoration and is therefore a symbol-to-symbol mapping rather than a name lookup. The monitoring filter is applied to the station resolved from `marketId`, and a market for an unknown station is refused rather than stored with a guessed `is_carrier`.
+
+*Note on placement:* `Market.json` names `StarSystem` and carries no `SystemAddress`, so `station.system_address` is resolved from the name against `star_system` and left null when the name is absent or ambiguous — the same latitude 04-DATA-MODEL.md already takes for conflict stakes, and for the same reason: a name lookup with a null fallback is allowed where the game supplies nothing better, while *keying* on the name is not (domain rule 1). A market that cannot be placed still renders on its own station page and is absent from system-scoped search.
+
 ---
 
 ## Event → table mapping

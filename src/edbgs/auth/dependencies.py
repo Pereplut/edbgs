@@ -137,6 +137,20 @@ def squadron_context(slug: str, principal: Principal) -> SquadronMembership:
     return entry
 
 
+def resolve_squadron(principal: Principal, slug: str | None) -> SquadronMembership:
+    """The squadron a page is about (05-API.md "Squadron context").
+
+    With a slug, that squadron and a 404 if the caller is not in it. Without
+    one, the caller's first squadron, which is 05-API.md's "the user's
+    default squadron".
+    """
+    if slug:
+        return squadron_context(slug, principal)
+    if not principal.memberships:
+        raise not_found("You are not a member of any squadron.")
+    return principal.memberships[0]
+
+
 async def require_csrf(
     request: Request,
     cookie: OptionalSession,

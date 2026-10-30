@@ -23,6 +23,7 @@ from edbgs.api.html.admin import router as admin_router
 from edbgs.api.html.auth import router as auth_router
 from edbgs.api.html.dashboard import router as dashboard_router
 from edbgs.api.html.health import router as health_router
+from edbgs.api.html.market import router as market_router
 from edbgs.api.html.me import router as me_router
 from edbgs.api.html.monitoring import router as monitoring_router
 from edbgs.api.html.squadrons import router as squadrons_router
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
     app.include_router(squadrons_router)
     app.include_router(monitoring_router)
     app.include_router(systems_router)
+    app.include_router(market_router)
     app.include_router(ticks_router)
     app.include_router(upload_router)
     app.include_router(admin_router)

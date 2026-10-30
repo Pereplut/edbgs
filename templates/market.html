@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{# FR-MKT-05, UC-10. Who buys, who sells, across monitored systems. #}
+{% block content %}
+<h1>Commodity search</h1>
+
+<form method="get" action="/market" class="filters">
+  <input type="hidden" name="squadron" value="{{ squadron_slug }}">
+  <label>
+    Commodity
+    <input type="search" name="q" value="{{ q }}" placeholder="Platinum" autofocus>
+  </label>
+  <label>
+    I want to
+    <select name="mode">
+      <option value="sell" {{ 'selected' if mode == 'sell' else '' }}>sell it</option>
+      <option value="buy" {{ 'selected' if mode == 'buy' else '' }}>buy it</option>
+    </select>
+  </label>
+  <label>
+    Minimum pad
+    <select name="min_pad">
+      <option value="any" {{ 'selected' if min_pad == 'any' else '' }}>any</option>
+      <option value="medium" {{ 'selected' if min_pad == 'medium' else '' }}>medium</option>
+      <option value="large" {{ 'selected' if min_pad == 'large' else '' }}>large</option>
+    </select>
+  </label>
+  <label>
+    Newer than
+    <select name="max_age_hours">
+      <option value="" {{ 'selected' if not max_age_hours else '' }}>any age</option>
+      <option value="24" {{ 'selected' if max_age_hours == 24 else '' }}>1 day</option>
+      <option value="72" {{ 'selected' if max_age_hours == 72 else '' }}>3 days</option>
+      <option value="168" {{ 'selected' if max_age_hours == 168 else '' }}>1 week</option>
+    </select>
+  </label>
+  <label class="check">
+    <input type="checkbox" name="include_carriers" value="true"
+           {{ 'checked' if include_carriers else '' }}>
+    include fleet carriers
+  </label>
+  <button type="submit">Search</button>
+</form>
+
+{% if monitored_count == 0 %}
+  <p class="warn">
+    This squadron monitors no systems yet, so there is nothing to search.
+    Add one from <a href="/squadrons/{{ squadron_slug }}/systems">its monitoring list</a>.
+  </p>
+{% endif %}
+
+{% if options %}
+  <section class="card">
+    <h2>Which one?</h2>
+    <p class="muted">That matched more than one commodity.</p>
+    <ul class="plain">
+      {% for option in options %}
+        <li>
+          <a href="/market?squadron={{ squadron_slug }}&amp;commodity={{ option.commodity_id }}&amp;mode={{ mode }}&amp;min_pad={{ min_pad }}{{ '&amp;include_carriers=true' if include_carriers else '' }}">
+            {{ option.display_name }}
+          </a>
+          <span class="muted">{{ option.category or '' }}</span>
+          {% if option.is_rare %}<span class="tag">rare</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% elif q and not searched %}
+  <p class="muted">Nothing matched <strong>{{ q }}</strong>.</p>
+{% endif %}
+
+{% if searched %}
+  <section class="card">
+    <h2>
+      {% if mode == 'sell' %}Where to sell{% else %}Where to buy{% endif %}
+      {{ chosen_name }}
+    </h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Station</th>
+          <th>System</th>
+          <th class="num">{{ 'They pay' if mode == 'sell' else 'You pay' }}</th>
+          <th class="num">{{ 'Demand' if mode == 'sell' else 'Stock' }}</th>
+          <th class="num">Distance</th>
+          <th>Pad</th>
+          <th>Captured</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr class="{{ 'stale' if row.is_stale else '' }}">
+            <td>
+              <a href="/stations/{{ row.market_id }}?squadron={{ squadron_slug }}">{{ row.station_name }}</a>
+              {% if row.is_carrier %}<span class="tag">carrier</span>{% endif %}
+            </td>
+            <td>
+              {% if row.system_address %}
+                <a href="/systems/{{ row.system_address }}?squadron={{ squadron_slug }}">{{ row.system_name }}</a>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td class="num">{{ '{:,}'.format(row.price) }}</td>
+            <td class="num">{{ '{:,}'.format(row.demand if mode == 'sell' else row.stock) }}</td>
+            <td class="num muted">{{ '{:,.0f} ls'.format(row.distance_ls) if row.distance_ls else '—' }}</td>
+            <td class="muted">{{ row.pads }}</td>
+            <td class="muted">{{ row.age_label }}</td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="muted">
+              No monitored station
+              {% if mode == 'sell' %}has demand for{% else %}has stock of{% endif %}
+              this, in the snapshots we hold.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">
+      Prices are the last captured snapshot per station, not a live quote —
+      each row shows its own age. Fleet carriers are
+      {{ 'included' if include_carriers else 'excluded' }}.
+    </p>
+  </section>
+{% endif %}
+{% endblock %}

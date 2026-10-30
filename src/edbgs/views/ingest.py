@@ -35,6 +35,7 @@ class FileResultView(BaseModel):
     malformed_lines: int = 0
     presences_written: int = 0
     error: str | None = None
+    note: str | None = None
 
     @property
     def is_rejected(self) -> bool:
@@ -50,6 +51,10 @@ class FileResultView(BaseModel):
         """
         if self.error:
             return self.error
+        if self.note:
+            # A market file counts commodity lines, not events, so the
+            # journal counters below would describe it as "nothing to store".
+            return self.note
         if self.events_stored == 0 and self.events_duplicate > 0:
             return (
                 f"Already processed — {self.events_duplicate} events were "

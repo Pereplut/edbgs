@@ -18,6 +18,29 @@ from pydantic import BaseModel
 
 FlashLevel = Literal["success", "error", "info"]
 
+# `FR-UI-05` marks data stale after two ticks. Ticks arrive in Phase 5, so
+# until `tick` exists the threshold is a wall-clock stand-in for "about two
+# BGS days". Phase 5 replaces the constant with a real tick count; the
+# rendering does not change.
+#
+# Lives here rather than beside any one page because every observed value in
+# the product carries an age, and three view modules now render one.
+STALE_AFTER_SECONDS = 2 * 26 * 3600
+
+
+def age_label(seconds: float | None) -> str:
+    """Human age, coarse on purpose: nobody needs seconds on a two-day-old value."""
+    if seconds is None:
+        return "never"
+    if seconds < 90:
+        return "just now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} min ago"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)} h ago"
+    return f"{int(seconds // 86400)} d ago"
+
+
 
 class FlashMessage(BaseModel):
     """A one-shot message rendered above the page body."""

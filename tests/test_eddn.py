@@ -34,6 +34,7 @@ from eddn_fixtures import (
     fabricated_schema_message,
     frame,
     journal_message,
+    outfitting_message,
     unknown_schema_message,
 )
 from ingest_fixtures import make_squadron
@@ -285,13 +286,47 @@ class TestSubscriberLoop:
 
         assert subscriber.counters["schema_ignored"] == 1
 
-    async def test_commodity_is_accepted_but_deferred_to_phase_7(self) -> None:
-        """FR-ING-06 says consume it; the tables for it do not exist yet."""
+    async def test_a_market_outside_the_monitored_set_never_opens_a_session(
+        self,
+    ) -> None:
+        """`D-31`: the filter is `marketId`, tested in memory.
+
+        Phase 4 counted every commodity message as `deferred:`; Phase 7
+        stores them. What must not have changed is the cost of the ones we
+        do not want: `commodity/3` carries no `SystemAddress`, so the
+        monitoring filter is applied to the station id, and a message for a
+        station nobody watches is discarded without a database session.
+        `_subscriber()` has no database behind it, so a session attempt
+        would fail this test by raising.
+        """
         subscriber = self._subscriber()
 
         await subscriber.handle(frame(commodity_message()))
 
-        assert subscriber.counters["deferred:commodity/3"] == 1
+        assert subscriber.counters["market:not_monitored"] == 1
+        assert subscriber.counters["deferred:commodity/3"] == 0
+
+    async def test_a_watched_market_with_no_known_commodity_is_counted(self) -> None:
+        """An empty `CommodityIndex` resolves nothing, and says so.
+
+        Until somebody uploads a `Market.json` every symbol on the relay is
+        unknown, which is why this is a counter and not a log line.
+        """
+        subscriber = self._subscriber()
+        subscriber.monitored_markets = {4319465731}
+
+        await subscriber.handle(frame(commodity_message()))
+
+        assert subscriber.counters["market:unknown_commodity"] == 1
+        assert subscriber.counters["market:unresolvable"] == 1
+
+    async def test_outfitting_is_still_deferred(self) -> None:
+        """`FR-MKT-07` is P2 and deferred past v1, so there is still no table."""
+        subscriber = self._subscriber()
+
+        await subscriber.handle(frame(outfitting_message()))
+
+        assert subscriber.counters["deferred:outfitting/2"] == 1
 
     async def test_nothing_accumulates_per_message(self) -> None:
         """06-PLAN.md Phase 4: memory flat over 24 h under full relay load.

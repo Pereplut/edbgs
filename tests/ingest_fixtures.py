@@ -45,6 +45,9 @@ INGEST_TABLES = (
     "journal_file",
     "ingest_job",
     "monitored_system",
+    "market_item",
+    "market_state",
+    "commodity",
     "station",
     "star_system",
 )

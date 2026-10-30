@@ -28,15 +28,10 @@ from pydantic import BaseModel
 
 from edbgs.bgs.presence import ResolvedPresence, SystemSummary
 from edbgs.models.galaxy import Faction, StarSystem, Station
+from edbgs.views.base import STALE_AFTER_SECONDS, age_label
 
 INARA_SYSTEM_URL = "https://inara.cz/elite/starsystem/?search="
 INARA_FACTION_URL = "https://inara.cz/elite/minorfaction/?search="
-
-# `FR-UI-05` marks data stale after two ticks. Ticks arrive in Phase 5, so
-# until `tick` exists the threshold is a wall-clock stand-in for "about two
-# BGS days". Phase 5 replaces the constant with a real tick count; the
-# rendering does not change.
-STALE_AFTER_SECONDS = 2 * 26 * 3600
 
 FactionRelation = Literal["home", "ally", "hostile", "neutral"]
 
@@ -48,19 +43,6 @@ def inara_system_url(system_address: int) -> str:
 
 def inara_faction_url(name: str) -> str:
     return f"{INARA_FACTION_URL}{quote(name)}"
-
-
-def _age_label(seconds: float | None) -> str:
-    """Human age, coarse on purpose: nobody needs seconds on a two-day-old value."""
-    if seconds is None:
-        return "never"
-    if seconds < 90:
-        return "just now"
-    if seconds < 3600:
-        return f"{int(seconds // 60)} min ago"
-    if seconds < 86400:
-        return f"{int(seconds // 3600)} h ago"
-    return f"{int(seconds // 86400)} d ago"
 
 
 class PresenceView(BaseModel):
@@ -89,7 +71,7 @@ class PresenceView(BaseModel):
 
     @property
     def age_label(self) -> str:
-        return _age_label(self.age_seconds)
+        return age_label(self.age_seconds)
 
     @property
     def is_stale(self) -> bool:
@@ -193,7 +175,7 @@ class SystemHeaderView(BaseModel):
     def age_label(self) -> str:
         if self.updated_at is None:
             return "never"
-        return _age_label((datetime.now(UTC) - self.updated_at).total_seconds())
+        return age_label((datetime.now(UTC) - self.updated_at).total_seconds())
 
     @classmethod
     def from_row(cls, system: StarSystem, *, is_monitored: bool) -> SystemHeaderView:
@@ -239,7 +221,7 @@ class MonitoredSystemRow(BaseModel):
 
     @property
     def age_label(self) -> str:
-        return _age_label(self.age_seconds)
+        return age_label(self.age_seconds)
 
     @property
     def is_stale(self) -> bool:
@@ -290,7 +272,7 @@ class FactionSystemRow(BaseModel):
 
     @property
     def age_label(self) -> str:
-        return _age_label(self.age_seconds)
+        return age_label(self.age_seconds)
 
     @property
     def is_stale(self) -> bool:

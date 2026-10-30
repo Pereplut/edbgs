@@ -28,7 +28,8 @@ from edbgs.models.identity import User
 from edbgs.models.tenancy import Membership, Squadron
 from edbgs.sources.backfill import backfill_system
 from edbgs.sources.edsm import EdsmClient
-from edbgs.views.bgs import STALE_AFTER_SECONDS, inara_faction_url, inara_system_url
+from edbgs.views.base import STALE_AFTER_SECONDS
+from edbgs.views.bgs import inara_faction_url, inara_system_url
 from edsm_fixtures import HR_415_ADDRESS, stub_transport
 from identity_fixtures import make_user, post_form, sign_in
 from ingest_fixtures import make_squadron

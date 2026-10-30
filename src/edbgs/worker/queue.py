@@ -23,7 +23,7 @@ from edbgs.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-INGEST_JOURNALS = "ingest_journals"
+INGEST_UPLOAD = "ingest_upload"
 BACKFILL_EDSM_SYSTEM = "backfill_edsm_system"
 
 
@@ -31,10 +31,19 @@ class QueueUnavailableError(Exception):
     """Redis could not be reached to enqueue work."""
 
 
-async def enqueue_journal_ingest(
-    settings: Settings, *, job_id: int, files: list[dict[str, Any]]
+async def enqueue_upload(
+    settings: Settings,
+    *,
+    job_id: int,
+    files: list[dict[str, Any]],
+    markets: list[dict[str, Any]] | None = None,
 ) -> str | None:
     """Queue an accepted upload batch. Returns the arq job id.
+
+    `files` are journals and `markets` are `Market.json` snapshots. They
+    travel in one task because they share one `ingest_job` row, and a row
+    with two writers would need locking to report progress correctly
+    (03-ARCHITECTURE.md "Processes").
 
     Opens a connection per enqueue rather than holding a pool on the app:
     uploads are rare compared to page views, and a pool that has to survive
@@ -47,7 +56,7 @@ async def enqueue_journal_ingest(
         raise QueueUnavailableError(str(exc)) from exc
 
     try:
-        enqueued = await pool.enqueue_job(INGEST_JOURNALS, job_id, files)
+        enqueued = await pool.enqueue_job(INGEST_UPLOAD, job_id, files, markets or [])
     except Exception as exc:  # noqa: BLE001 - see above
         logger.exception("queue.enqueue_failed", extra={"job_id": job_id})
         raise QueueUnavailableError(str(exc)) from exc
@@ -56,7 +65,12 @@ async def enqueue_journal_ingest(
 
     logger.info(
         "queue.enqueued",
-        extra={"job_id": job_id, "files": len(files), "arq_job": getattr(enqueued, "job_id", None)},
+        extra={
+            "job_id": job_id,
+            "files": len(files),
+            "markets": len(markets or []),
+            "arq_job": getattr(enqueued, "job_id", None),
+        },
     )
     return getattr(enqueued, "job_id", None)
 

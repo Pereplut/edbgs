@@ -114,6 +114,10 @@ Journal parser (Pydantic discriminated unions), galaxy gate, dedup, `cmdr_locati
 
 `commodity`, `market_state`, `market_item`, `Market.json` upload, EDDN `commodity/3`, station page, commodity search, carrier flagging.
 
+*Scope note (`D-31`):* EDDN `commodity/3` is now stored, which is what Phase 4 deferred to here. It stores **less** than a `Market.json` does, and unavoidably: the message carries no commodity id, no `SystemAddress` and no `StationType`, so an EDDN market lands only for a station the squadron has already docked at, for commodities a market file has already introduced. `outfitting/2` and `shipyard/2` stay subscribed and counted and unstored — `FR-MKT-07` is P2 and deferred past v1, so there is still no table for them and no page that would read one.
+
+*Scope note (`FR-ING-17`):* Phase 2 asserted the non-localised-key invariant over the rows it produced and deferred the commodity form of it to "the phases that create those tables". That assertion lands here: an English and a non-English `Market.json` produce identical `commodity` and `market_item` rows, asserted by a fixture pair.
+
 **Done when:**
 - The supplied `Market.json` (`tests/fixtures/markets/Market.json`, `MarketID 4319465731`, 354 items) loads and renders with correct buy/sell/stock/demand.
 - A newer snapshot replaces an older one; an older snapshot is rejected with a message.

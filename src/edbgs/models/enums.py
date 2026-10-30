@@ -197,3 +197,15 @@ class ActivityUnit(StrEnum):
     credits = "credits"
     tonnes = "tonnes"
     occurrences = "occurrences"
+
+
+class MarketSource(StrEnum):
+    """Where a market snapshot came from (`market_state.source`).
+
+    Narrower than `ObservationSource` on purpose: EDSM publishes no market
+    data, so a third member would be a state the code must handle and the
+    galaxy can never produce.
+    """
+
+    journal = "journal"
+    eddn = "eddn"

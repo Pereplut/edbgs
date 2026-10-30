@@ -13,7 +13,7 @@ working conventions.
 
 ## Status
 
-**Phase 6 (attribution and conflicts) complete**, per `06-PLAN.md`.
+**Phase 7 (market) complete**, per `06-PLAN.md`.
 
 - Phase 0 — skeleton: application factory, settings, structured logging, `/healthz`, Alembic
   chain, Compose topology (`proxy`, `web`, `worker`, `eddn`, `postgres`, `redis`).
@@ -50,8 +50,14 @@ working conventions.
   election tracking with per-tick won-day score lines, and the officer data
   review page where journal and EDDN disagree.
 
-Not built yet: market (Phase 7), plugin and JSON API (Phase 8), hardening
-(Phase 9).
+- Phase 7 — market: the `Market.json` parser and the commodity reference
+  keyed on game id and symbol, `market_state` as a latest-only snapshot per
+  station, `market_item` written as a transactional replace, `Market.json`
+  accepted on the same upload form as a journal, EDDN `commodity/3` stored,
+  the station page with its full commodity table and per-station staleness,
+  the commodity search across monitored systems, and carrier flagging.
+
+Not built yet: plugin and JSON API (Phase 8), hardening (Phase 9).
 
 Ticks are **inferred** from observed influence movement and marked provisional: which
 community tick API to use is still an open question (`OQ-02`), and guessing at one would
@@ -66,6 +72,17 @@ withdrawn from v1 by the answer to `OQ-09` (`D-28`).
 Conflicts come from the game's own `Conflicts[]` array rather than being inferred from
 faction states (`D-30`) — the array names both sides, their stakes and their won days,
 and state lists cannot say who is fighting whom.
+
+Market data goes nowhere. Nothing in the application forwards a price to EDDN, Inara or
+anyone else (`FR-MKT-06`), and that is asserted structurally rather than promised: the
+market package imports no network client, every outbound host in the source is on a
+three-entry allowlist with a reason, and the EDDN socket is a `SUB` socket, which has no
+send path at all. EDDN market coverage is deliberately narrower than a `Market.json`
+upload (`D-31`): `commodity/3` carries no commodity id, no `SystemAddress` and no
+`StationType`, so it fills in prices for stations the squadron has already docked at and
+refuses to guess at anything else — a market that *might* be a fleet carrier's is not
+stored, because carriers are excluded from default views and a wrong guess puts one in
+front of every pilot.
 
 ## First run
 
@@ -116,6 +133,13 @@ of monitored systems across all squadrons, so an upload into an empty list corre
 nothing. Adding by name resolves against EDSM and queues a backfill, so the system page has
 data before anybody flies there. Then upload from
 `/upload`; parsing happens in the `worker` process and the page polls for per-file results.
+
+The same form takes `Market.json` (`FR-MKT-01`). The game overwrites that file every time
+you open a commodity market, and the journal itself carries only a stub with no prices in
+it, so it has to be uploaded as a file. Only the latest snapshot per station is kept
+(`FR-MKT-02`): an older one is refused with a message rather than silently ignored. Upload
+the journal beside it — a market for a station nothing has ever docked at is refused,
+because nothing says whether it is a fleet carrier.
 
 Only whitelisted events for monitored systems are stored. Credits, cargo, loadouts,
 materials and chat are dropped before anything is written, and a commander's position is

@@ -86,7 +86,10 @@
     <tbody>
       {% for station in stations %}
         <tr>
-          <td>{{ station.name }}{% if station.is_carrier %} <span class="tag">carrier</span>{% endif %}</td>
+          <td>
+            <a href="/stations/{{ station.market_id }}?squadron={{ squadron_slug }}">{{ station.name }}</a>
+            {% if station.is_carrier %}<span class="tag">carrier</span>{% endif %}
+          </td>
           <td class="muted">{{ station.station_type or '—' }}</td>
           <td class="muted">{{ '{:,.0f} ls'.format(station.distance_ls) if station.distance_ls else '—' }}</td>
           <td class="muted">{{ station.pads }}</td>

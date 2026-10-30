@@ -14,7 +14,7 @@ while its batch-mates succeed"), and it is why every check here produces a
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edbgs.auth import audit
 from edbgs.auth.audit import AuditAction
 from edbgs.ingest.pipeline import FileResult, get_or_create_cmdr, parse_lines
+from edbgs.market.parser import looks_like_market_file
 from edbgs.models.enums import IngestJobKind, IngestJobStatus, JournalFileStatus
 from edbgs.models.identity import Cmdr, User, UserCmdr
 from edbgs.models.ingest import IngestJob
@@ -53,12 +54,27 @@ class AcceptedFile:
 
 
 @dataclass
+class AcceptedMarket:
+    """A `Market.json` that passed validation and is ready for the worker.
+
+    It carries no `cmdr_id`, unlike `AcceptedFile`: the file has no `FID`
+    and no `Commander` line, so there is no commander to bind it to. Guessing
+    one from the uploader's bindings would attribute a market to whichever
+    commander happened to be bound first (`market_state.cmdr_id` stays null).
+    """
+
+    filename: str
+    data: bytes
+
+
+@dataclass
 class UploadOutcome:
     """The result of accepting a batch: what was queued and what was refused."""
 
     job_id: int | None
     accepted: list[AcceptedFile]
     rejected: list[FileResult]
+    markets: list[AcceptedMarket] = field(default_factory=list)
 
 
 def check_size(file: UploadedFile, settings: Settings) -> FileResult | None:
@@ -165,12 +181,21 @@ async def accept_upload(
     would sit at `done` with an empty result and tell the uploader nothing.
     """
     accepted: list[AcceptedFile] = []
+    markets: list[AcceptedMarket] = []
     rejected: list[FileResult] = []
 
     for file in files:
         too_big = check_size(file, settings)
         if too_big is not None:
             rejected.append(too_big)
+            continue
+
+        # 05-API.md `POST /upload`: "Multi-file journal / `Market.json`
+        # upload". A market file skips CMDR resolution entirely rather than
+        # failing it — it has no commander in it to resolve, and refusing it
+        # for that would reject every `Market.json` ever uploaded.
+        if looks_like_market_file(file.filename, file.data):
+            markets.append(AcceptedMarket(filename=file.filename, data=file.data))
             continue
 
         parsed = parse_lines(file.data)
@@ -196,22 +221,30 @@ async def accept_upload(
             AcceptedFile(filename=file.filename, data=file.data, cmdr_id=cmdr.id)
         )
 
-    if not accepted:
+    if not accepted and not markets:
         return UploadOutcome(job_id=None, accepted=[], rejected=rejected)
 
     job = IngestJob(
         user_id=user.id,
-        kind=IngestJobKind.journal,
+        # One job per batch, and `kind` names what is in it. A batch of
+        # nothing but market files is a market job; any journal in it makes
+        # it a journal job, because that is the work that dominates it.
+        kind=IngestJobKind.journal if accepted else IngestJobKind.market,
         status=IngestJobStatus.queued,
         progress={
-            "queued": [file.filename for file in accepted],
+            "queued": [
+                *(file.filename for file in accepted),
+                *(market.filename for market in markets),
+            ],
             "per_file": [result.as_progress() for result in rejected],
         },
     )
     session.add(job)
     await session.flush()
 
-    return UploadOutcome(job_id=job.id, accepted=accepted, rejected=rejected)
+    return UploadOutcome(
+        job_id=job.id, accepted=accepted, rejected=rejected, markets=markets
+    )
 
 
 async def load_job(session: AsyncSession, job_id: int, user: User) -> IngestJob | None:

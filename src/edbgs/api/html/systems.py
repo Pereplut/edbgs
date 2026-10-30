@@ -31,10 +31,9 @@ from edbgs.auth.dependencies import (
     DbSession,
     OptionalSession,
     SettingsDep,
-    squadron_context,
+    resolve_squadron,
 )
 from edbgs.auth.errors import not_found
-from edbgs.auth.principal import Principal, SquadronMembership
 from edbgs.bgs import presence as bgs
 from edbgs.models.galaxy import MonitoredSystem
 from edbgs.models.tenancy import Squadron, SquadronFaction
@@ -51,15 +50,6 @@ from edbgs.views.bgs import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-def _resolve_squadron(principal: Principal, slug: str | None) -> SquadronMembership:
-    """The squadron this page is about (05-API.md "Squadron context")."""
-    if slug:
-        return squadron_context(slug, principal)
-    if not principal.memberships:
-        raise not_found("You are not a member of any squadron.")
-    return principal.memberships[0]
 
 
 async def _relations(
@@ -97,7 +87,7 @@ async def systems_page(
     than stored (06-PLAN.md Phase 3: "sorts by home-faction influence and by
     data age").
     """
-    entry = _resolve_squadron(principal, squadron)
+    entry = resolve_squadron(principal, squadron)
     home_id, _relation_map = await _relations(db, entry.squadron)
 
     summaries = await bgs.monitored_systems_for(db, entry.squadron.id, home_id)
@@ -140,7 +130,7 @@ async def system_page(
     include_carriers: bool = False,
 ) -> HTMLResponse:
     """One system: header, factions, stations (`FR-UI-01`, `UC-05`)."""
-    entry = _resolve_squadron(principal, squadron)
+    entry = resolve_squadron(principal, squadron)
     home_id, relations = await _relations(db, entry.squadron)
 
     visible = await bgs.monitored_system_addresses(
@@ -203,7 +193,7 @@ async def faction_page(
     squadron: str | None = None,
 ) -> HTMLResponse:
     """A faction across the squadron's monitored systems (`FR-UI-03`, `UC-07`)."""
-    entry = _resolve_squadron(principal, squadron)
+    entry = resolve_squadron(principal, squadron)
     _home_id, relations = await _relations(db, entry.squadron)
 
     faction = await bgs.load_faction(db, faction_id)
@@ -272,7 +262,7 @@ async def factions_index(
     already know about; this is how you find out which ones there are, and
     without it the faction page is unreachable until Phase 3's search exists.
     """
-    entry = _resolve_squadron(principal, squadron)
+    entry = resolve_squadron(principal, squadron)
     _home_id, relations = await _relations(db, entry.squadron)
     visible = await bgs.monitored_system_addresses(
         db, None if principal.is_global_admin else entry.squadron.id

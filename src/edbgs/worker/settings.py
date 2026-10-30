@@ -4,11 +4,12 @@ Implements NFR-OPS-01 (`worker` as one of the three long-lived processes)
 and NFR-OPS-03 (structured startup/shutdown logging, plus the liveness
 signal `/healthz` reports).
 
-`ingest_journals` (Phase 2) parses an upload `web` has validated and
-enqueued; `backfill_edsm_system` (Phase 3) seeds a newly monitored system
+`ingest_upload` (Phase 2, extended in Phase 7) parses an upload `web` has
+validated and enqueued — journals first, then any `Market.json` beside
+them; `backfill_edsm_system` (Phase 3) seeds a newly monitored system
 from EDSM; `poll_edsm` (Phase 4) refreshes every monitored system twice a
-day (`FR-ING-07`). Market parsing, tick detection, attribution rollups and
-retention purges join from Phase 5 onwards (03-ARCHITECTURE.md "worker").
+day (`FR-ING-07`). Tick detection and attribution rollups joined in Phases 5
+and 6; retention purges arrive in Phase 9 (03-ARCHITECTURE.md "worker").
 
 Run with: `arq edbgs.worker.settings.WorkerSettings`.
 """
@@ -30,7 +31,7 @@ from edbgs.worker.jobs import (
     detect_and_resolve_ticks,
     expire_stale_missions,
     heartbeat,
-    ingest_journals,
+    ingest_upload,
     poll_edsm,
 )
 
@@ -58,7 +59,7 @@ class WorkerSettings:
     """arq CLI reads this class's attributes to configure the worker pool."""
 
     functions: list[Any] = [
-        ingest_journals,
+        ingest_upload,
         backfill_edsm_system,
         poll_edsm,
         detect_and_resolve_ticks,

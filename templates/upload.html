@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# FR-UI-06, FR-ING-01/02, UC-01. #}
 {% block content %}
-<h1>Upload journals</h1>
+<h1>Upload journals and markets</h1>
 
 <section class="card">
   <p class="muted">
@@ -10,11 +10,19 @@
     {{ '%.0f'|format(max_file_mb) }} MB each and {{ '%.0f'|format(max_request_mb) }} MB per upload.
     Re-uploading a file you have already sent is harmless: nothing is stored twice.
   </p>
+  <p class="muted">
+    <code>Market.json</code> goes here too. The game rewrites it every time you open a
+    commodity market, and the journal beside it records only that you looked — no prices.
+    Only the newest snapshot per station is kept, so an older file is refused rather than
+    allowed to overwrite a fresher one. Send the session journal with it: a market for a
+    station nothing has ever docked at cannot be stored, because nothing in the file says
+    whether it is a fleet carrier.
+  </p>
 
   <form method="post" action="/upload" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
 
-    <label for="files">Journal files</label>
+    <label for="files">Journal files and <code>Market.json</code></label>
     <input id="files" name="files" type="file" multiple accept=".log,.json" required>
 
     <label class="check">

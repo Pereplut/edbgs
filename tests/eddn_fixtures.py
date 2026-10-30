@@ -87,8 +87,16 @@ def journal_message(
     }
 
 
-def commodity_message() -> dict[str, Any]:
-    """A `commodity/3` envelope — accepted by the filter, stored from Phase 7."""
+def commodity_message(
+    commodities: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """A `commodity/3` envelope, stored from Phase 7 (`FR-MKT-01`).
+
+    Note what the real schema does *not* carry, because the ingest path is
+    shaped by the absences: no `SystemAddress`, no `StationType`, and no
+    numeric commodity id. The bare lowercase `name` is EDDN's spelling of
+    the journal's decorated symbol (`D-31`).
+    """
     return {
         "$schemaRef": "https://eddn.edcd.io/schemas/commodity/3",
         "header": {
@@ -102,7 +110,45 @@ def commodity_message() -> dict[str, Any]:
             "stationName": "Zeppelin Beacon",
             "marketId": 4319465731,
             "timestamp": "2026-03-01T12:00:00Z",
-            "commodities": [],
+            "commodities": commodities
+            if commodities is not None
+            else [
+                {
+                    "name": "platinum",
+                    "meanPrice": 55505,
+                    "buyPrice": 0,
+                    "stock": 0,
+                    "stockBracket": 0,
+                    "sellPrice": 54622,
+                    "demand": 25260,
+                    "demandBracket": 3,
+                }
+            ],
+        },
+    }
+
+
+def outfitting_message() -> dict[str, Any]:
+    """An `outfitting/2` envelope: subscribed and counted, never stored.
+
+    `FR-MKT-07` (outfitting and shipyard availability) is P2 and 06-PLAN.md
+    defers it past v1, so unlike `commodity/3` this one has no table waiting
+    for it in Phase 7.
+    """
+    return {
+        "$schemaRef": "https://eddn.edcd.io/schemas/outfitting/2",
+        "header": {
+            "uploaderID": "abcdef0123456789",
+            "softwareName": "E:D Market Connector [Windows]",
+            "softwareVersion": "5.11.3",
+            "gameversion": LIVE_VERSION,
+        },
+        "message": {
+            "systemName": SYSTEM_NAME,
+            "stationName": "Zeppelin Beacon",
+            "marketId": 4319465731,
+            "timestamp": "2026-03-01T12:00:00Z",
+            "modules": ["Int_Engine_Size3_Class5"],
         },
     }
 

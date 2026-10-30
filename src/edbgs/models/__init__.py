@@ -29,6 +29,7 @@ from edbgs.models.enums import (
     IngestJobStatus,
     JournalFileStatus,
     JournalSource,
+    MarketSource,
     MembershipStatus,
     MissionState,
     ObservationSource,
@@ -51,6 +52,7 @@ from edbgs.models.ingest import (
     JournalFile,
     RawEvent,
 )
+from edbgs.models.market import Commodity, MarketItem, MarketState
 from edbgs.models.tenancy import Invitation, Membership, Squadron, SquadronFaction
 from edbgs.models.tokens import ApiToken
 
@@ -68,6 +70,7 @@ __all__ = [
     "Base",
     "Cmdr",
     "CmdrLocationHistory",
+    "Commodity",
     "ContributionVisibility",
     "Faction",
     "IngestJob",
@@ -77,6 +80,9 @@ __all__ = [
     "JournalFile",
     "JournalFileStatus",
     "JournalSource",
+    "MarketItem",
+    "MarketSource",
+    "MarketState",
     "Membership",
     "MembershipStatus",
     "Mission",
