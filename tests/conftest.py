@@ -52,10 +52,21 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 # (`plugin/README.md`, 06-PLAN.md Phase 8).
 sys.path.insert(0, str(REPO_ROOT / "plugin" / "sich"))
 
+# The command that brings up the `db` tier's services locally. Both compose
+# files are required: `docker-compose.yml` publishes no host ports for
+# `postgres` or `redis` (`NFR-OPS-05`, and domain rule 13 - only the proxy
+# publishes), so the bindings this tier connects to exist only in the dev
+# overlay. Naming the one-file form here would be worse than naming nothing:
+# it brings both containers up healthy and every `db`-marked test goes on
+# skipping, which looks like a broken suite rather than a missing port.
+SERVICES_UP_COMMAND = (
+    "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis"
+)
+
 # Connection strings for the "real services" tier. These match the
 # credentials/ports the CI workflow's Postgres and Redis service containers
 # publish (see .github/workflows/ci.yml) and are what a local
-# `docker compose up -d postgres redis` is expected to expose too.
+# `SERVICES_UP_COMMAND` (above) is expected to expose too.
 # Overridable via EDBGS_TEST_DATABASE_URL / EDBGS_TEST_REDIS_URL for local
 # runs against differently-configured services.
 #
@@ -101,7 +112,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         "db: requires real Postgres and Redis reachable on localhost "
-        "(`docker compose up -d postgres redis`, or CI service containers). "
+        f"(`{SERVICES_UP_COMMAND}`, or CI service containers). "
         'Deselect with `-m "not db"` when no services are running.',
     )
 
@@ -119,7 +130,7 @@ def services_available() -> bool:
     """True if a real Postgres and Redis are reachable on the default test ports.
 
     Lets `db`-marked tests skip with a clear reason when run locally without
-    `docker compose up`, instead of erroring out with a raw connection
+    `SERVICES_UP_COMMAND`, instead of erroring out with a raw connection
     traceback.
     """
     return _tcp_reachable("127.0.0.1", 5432) and _tcp_reachable("127.0.0.1", 6379)
@@ -253,7 +264,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[Any]) -> No
         return
     skip_marker = pytest.mark.skip(
         reason="real Postgres/Redis not reachable on 127.0.0.1:5432 / 127.0.0.1:6379; "
-        'run `docker compose up -d postgres redis`, or deselect with -m "not db"'
+        f"run `{SERVICES_UP_COMMAND}`, "
+        'or deselect with -m "not db"'
     )
     for item in items:
         if "db" in item.keywords:

@@ -58,9 +58,15 @@ def test_migration_upgrade_head_then_downgrade_base_round_trips(
     test_database_url: str,
 ) -> None:
     if not services_available:
+        # `services_available` wants Redis up as well as Postgres, so the
+        # reason names both: a missing Redis skips this migration test too,
+        # and a message naming only Postgres sends you looking at the wrong
+        # container.
+        from conftest import SERVICES_UP_COMMAND
+
         pytest.skip(
-            "real Postgres not reachable on 127.0.0.1:5432; "
-            "run `docker compose up -d postgres`"
+            "real Postgres/Redis not reachable on 127.0.0.1:5432 / 127.0.0.1:6379; "
+            f"run `{SERVICES_UP_COMMAND}`"
         )
 
     assert (REPO_ROOT / "alembic.ini").exists(), (
