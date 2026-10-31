@@ -93,6 +93,9 @@ def render_page(
         can_create_squadron=principal.can_create_squadron if principal is not None else False,
         flashes=flashes,
         retention_days=settings.raw_event_retention_days,
+        # Set by the maintenance middleware; absent in a unit test that
+        # builds a request by hand, hence the default.
+        maintenance=bool(getattr(request.state, "maintenance", False)),
     )
 
     body = get_environment().get_template(template).render(

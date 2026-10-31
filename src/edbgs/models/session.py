@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import cache
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -33,6 +34,20 @@ def get_engine(database_url: str) -> AsyncEngine:
     database instead of exhausting connections with one engine per call.
     """
     return create_async_engine(database_url, pool_pre_ping=True)
+
+
+@cache
+def get_redis(redis_url: str) -> Redis:
+    """Return a process-wide cached Redis client for `redis_url`.
+
+    Cached by URL for the same reason as `get_engine`, and *not* created in
+    the web process's lifespan: `httpx.ASGITransport` does not run lifespan,
+    so anything that lived only on `app.state` would be absent in every test
+    and the maintenance middleware would fail on the first request. A cached
+    accessor works identically in both, which is the point.
+    """
+    client: Redis = Redis.from_url(redis_url)
+    return client
 
 
 @cache

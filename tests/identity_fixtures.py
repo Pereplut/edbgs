@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from edbgs.auth.passwords import hash_password
 from edbgs.models.identity import User
-from edbgs.models.session import get_engine, get_sessionmaker
+from edbgs.models.session import get_engine, get_redis, get_sessionmaker
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -145,6 +145,13 @@ async def db(
 def _reset_engine_cache() -> None:
     get_engine.cache_clear()
     get_sessionmaker.cache_clear()
+    # `get_redis` is cached by URL for the same reason and has the same
+    # problem in a test suite: pytest-asyncio gives each test its own event
+    # loop, and a connection made on a closed one fails with "Event loop is
+    # closed" rather than anything that names the cause. Cleared at both ends
+    # alongside the engine (`NFR-OPS-07`'s middleware reads Redis on every
+    # request, so every `client` test touches this).
+    get_redis.cache_clear()
 
 
 @pytest.fixture

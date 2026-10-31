@@ -88,6 +88,10 @@ class PageContext(BaseModel):
     # notice is a partial included from several pages, each of which would
     # otherwise be a place to forget it.
     retention_days: int = 180
+    # True while the deployment is closed for writes (`NFR-OPS-07`). On the
+    # page so the banner is on every template at once rather than something
+    # each one has to remember; the refusal itself is middleware's job.
+    maintenance: bool = False
 
     @property
     def is_admin(self) -> bool:

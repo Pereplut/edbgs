@@ -28,6 +28,9 @@ import getpass
 import os
 import sys
 
+from redis.asyncio import Redis
+
+from edbgs import maintenance
 from edbgs.auth import audit, queries, service
 from edbgs.auth.audit import AuditAction
 from edbgs.auth.passwords import hash_password, password_policy_error
@@ -100,6 +103,30 @@ def _read_password() -> str:
     return first
 
 
+async def set_maintenance(enabled: bool) -> int:
+    """Open or close the deployment for writes (`NFR-OPS-07`, `D-37`).
+
+    Here rather than in a web route on purpose: the point of the mode is to
+    gate a migration, and a control reachable only through the application
+    would be unreachable exactly when the application is the thing being
+    worked on. `redis-cli` can do this too and the runbook says so; this
+    exists so the key name is in one place rather than copied into a
+    procedure someone will mistype.
+    """
+    settings = get_settings()
+    redis: Redis = Redis.from_url(settings.redis_url)
+    try:
+        if enabled:
+            await maintenance.enable(redis)
+            print("Maintenance mode ON - writes are refused, reads still served.")
+        else:
+            await maintenance.disable(redis)
+            print("Maintenance mode OFF.")
+    finally:
+        await redis.aclose()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="edbgs", description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -109,6 +136,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     create.add_argument("--email", required=True)
     create.add_argument("--display-name", default="")
+
+    subparsers.add_parser(
+        "maintenance-on", help="refuse writes; keep serving reads (NFR-OPS-07)"
+    )
+    subparsers.add_parser("maintenance-off", help="resume accepting writes")
     return parser
 
 
@@ -120,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "create-admin":
         password = _read_password()
         return asyncio.run(create_admin(args.email, args.display_name, password))
+    if args.command == "maintenance-on":
+        return asyncio.run(set_maintenance(True))
+    if args.command == "maintenance-off":
+        return asyncio.run(set_maintenance(False))
     return 1
 
 

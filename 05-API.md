@@ -14,7 +14,9 @@ Two surfaces from one app: HTML routes (session cookie, HTMX partials) and `/api
 {"error": {"code": "file_too_large", "message": "Journal exceeds 4 MB limit", "details": {"filename": "Journal.2026-03-30.log", "size": 5242880, "limit": 4194304}}}
 ```
 
-Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `file_too_large`, `unsupported_file`, `cmdr_not_bound`, `cmdr_claimed`, `conflict`, `rate_limited`, `internal`.
+Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `file_too_large`, `unsupported_file`, `cmdr_not_bound`, `cmdr_claimed`, `conflict`, `rate_limited`, `maintenance`, `internal`.
+
+`maintenance` is a `503` and carries `Retry-After`. It is the only code a client should treat as "come back and send this again" rather than as a verdict on the request: read-only maintenance (`NFR-OPS-07`, `D-37`) refuses every write while a migration runs, and the batch that was refused is still good. Added in Phase 9 — the list above previously had no code for "temporarily closed", and reusing `internal` would have told the plugin a batch had failed when nothing was wrong with it.
 
 ---
 

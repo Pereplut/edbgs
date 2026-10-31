@@ -50,6 +50,19 @@
 {% endif %}
 
 <main class="page">
+  {# NFR-OPS-07: the read-only notice on every page while a migration runs.
+     Above the flashes deliberately - it explains why the action that produced
+     a flash may not have worked. #}
+  {% if page.maintenance %}
+    <div class="flash flash-error">
+      <p>
+        <strong>Read-only maintenance.</strong>
+        Pages still work; anything that would change data is paused. Uploads
+        and the EDMC plugin resume by themselves afterwards — nothing is lost.
+      </p>
+    </div>
+  {% endif %}
+
   {% for flash in page.flashes %}
     <div class="flash flash-{{ flash.level }}">
       <p>{{ flash.text }}</p>

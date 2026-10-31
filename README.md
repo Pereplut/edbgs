@@ -254,6 +254,29 @@ and the login form fails CSRF with "This form expired".
 
 `make` with no target lists the rest.
 
+## Maintenance mode
+
+Before a migration (`NFR-OPS-07`):
+
+```sh
+docker compose exec web python -m edbgs.cli maintenance-on
+# ... run the migration ...
+docker compose exec web python -m edbgs.cli maintenance-off
+```
+
+Read-only, not an outage: pages keep working with a banner, and anything that
+would change data is refused with `503` and `Retry-After`. `/healthz` keeps
+answering so the external check does not alert through planned work.
+
+The EDMC plugin needs no help — `503` is what its classifier already treats
+as retryable, so a batch sent mid-migration is spooled on the pilot's machine
+and replayed afterwards. Nothing is lost and nobody re-uploads.
+
+**[`docs/RUNBOOK-migrations.md`](docs/RUNBOOK-migrations.md) is the
+procedure**, including stopping `worker` and `eddn` (neither reads the flag),
+what to do if a migration fails halfway, and the one case read-only mode does
+not cover — a migration that changes what the pages themselves read.
+
 ## Backups
 
 One command, encrypted at rest (`NFR-OPS-02`, `NFR-PRIV-04`):

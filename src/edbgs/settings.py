@@ -97,6 +97,14 @@ class Settings(BaseSettings):
     # detector can still newly infer is inside the range this can confirm.
     tick_api_backfill_days: int = Field(default=7, ge=1)
 
+    # --- Maintenance mode (Phase 9, NFR-OPS-07, D-37) -----------------------
+    # A static override that forces read-only mode on. The normal toggle is a
+    # Redis key (`edbgs.maintenance`), because changing a setting means
+    # recreating the container - and recreating `web` runs `alembic upgrade
+    # head` on start, which is the migration the mode exists to gate. This is
+    # for bringing a deployment up already closed.
+    maintenance_mode: bool = False
+
     # --- Retention (Phase 9, FR-ING-12, OQ-05) ------------------------------
     # 180 days, answered by `OQ-05`. This bounds how far back a *reparse* can
     # reach (`FR-ING-14`), not how long anything is visible: derived rows are

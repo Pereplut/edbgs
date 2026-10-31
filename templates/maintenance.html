@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{# NFR-OPS-07, D-37. Served with 503 and Retry-After for every state-changing
+   request while the deployment is closed. Reads are not sent here — they get
+   the banner in base.html instead, which is what makes the mode read-only
+   rather than an outage. #}
+{% block content %}
+<section class="card narrow">
+  <h1>Read-only maintenance</h1>
+  <p>{{ notice }}</p>
+  <p class="muted">
+    Nothing you have already uploaded is affected, and the EDMC plugin keeps
+    its own copy of anything it could not send — it replays by itself once
+    this is over, so there is no need to re-upload anything.
+  </p>
+  <p><a href="/">Back to the dashboard</a></p>
+</section>
+{% endblock %}
