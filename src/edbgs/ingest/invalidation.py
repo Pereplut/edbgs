@@ -25,8 +25,22 @@ so a re-upload is refused as a duplicate and stores nothing — which is
 exactly the required behaviour, and is why invalidation deliberately does
 *not* delete them.
 
-Ticks and attribution re-rolling (the spec's steps 4-5) arrive with Phase 5
-and 6, which is when those tables exist.
+Steps 3-5 were partly deferred when this was written: `activity` did not
+exist until Phase 5 and `attribution` until Phase 6, so only presences were
+deleted and no tick was re-rolled. Both tables arrived and this was not
+revisited, which left invalidating a file deleting its presences while its
+bounties, bonds and mission rows stayed in attribution - `FR-ING-16` says
+"derived rows tracing to it are removed and affected ticks re-rolled", and
+half of that was not happening. Now:
+
+- `activity` rows for the file are deleted alongside the presences. The FK is
+  `ON DELETE CASCADE`, which never fired because invalidation deliberately
+  *keeps* the `journal_file` row, so the delete has to be explicit.
+- every tick either set of rows belonged to is re-rolled, in order:
+  `resolve_tick` rebuilds `presence_tick` from the observations that survive,
+  then `attribute_tick` recomputes the attribution that reads it. Both rewrite
+  their tick's rows rather than merging, so this converges whether or not it
+  has run before.
 """
 
 from __future__ import annotations
@@ -38,6 +52,9 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from edbgs.bgs.attribution import attribute_tick
+from edbgs.bgs.resolver import resolve_tick
+from edbgs.models.bgs import Activity, Tick
 from edbgs.models.galaxy import PresenceObservation
 from edbgs.models.ingest import JournalFile, RawEvent
 
@@ -51,6 +68,8 @@ class InvalidationResult:
     journal_file_id: int
     raw_events_invalidated: int
     presences_deleted: int
+    activities_deleted: int
+    ticks_rerolled: int
 
 
 async def invalidate_journal_file(
@@ -67,6 +86,29 @@ async def invalidate_journal_file(
 
     now = datetime.now(UTC)
 
+    # Collected before the deletes, because afterwards there is nothing left
+    # to say which ticks were touched.
+    presence_ticks = (
+        await session.execute(
+            select(PresenceObservation.tick_id).where(
+                PresenceObservation.journal_file_id == journal_file.id
+            )
+        )
+    ).scalars()
+    activity_ticks = (
+        await session.execute(
+            select(Activity.tick_id).where(Activity.journal_file_id == journal_file.id)
+        )
+    ).scalars()
+    # A null `tick_id` is a row whose tick was never resolved - there is
+    # nothing to re-roll for it. Filtered here rather than in SQL so the
+    # narrowing is one the type checker can see.
+    affected_ticks = {
+        tick_id
+        for tick_id in (*presence_ticks, *activity_ticks)
+        if tick_id is not None
+    }
+
     presences_deleted = (
         await session.execute(
             select(func.count()).where(
@@ -78,6 +120,15 @@ async def invalidate_journal_file(
         delete(PresenceObservation).where(
             PresenceObservation.journal_file_id == journal_file.id
         )
+    )
+
+    activities_deleted = (
+        await session.execute(
+            select(func.count()).where(Activity.journal_file_id == journal_file.id)
+        )
+    ).scalar_one()
+    await session.execute(
+        delete(Activity).where(Activity.journal_file_id == journal_file.id)
     )
 
     raw_result = await session.execute(
@@ -92,6 +143,19 @@ async def invalidate_journal_file(
     journal_file.invalidated_by = actor_user_id
     journal_file.invalidation_reason = reason
 
+    # Re-roll, in dependency order: `presence_tick` is rebuilt from the
+    # observations that survive, then attribution is recomputed from it. A
+    # tick that has since been deleted is skipped rather than failing the
+    # invalidation - the rows pointing at it are already gone.
+    rerolled = 0
+    for tick_id in sorted(affected_ticks):
+        tick = await session.get(Tick, tick_id)
+        if tick is None:
+            continue
+        await resolve_tick(session, tick)
+        await attribute_tick(session, tick)
+        rerolled += 1
+
     logger.info(
         "ingest.file_invalidated",
         extra={
@@ -99,12 +163,16 @@ async def invalidate_journal_file(
             "actor_user_id": actor_user_id,
             "raw_events": raw_invalidated,
             "presences": presences_deleted,
+            "activities": activities_deleted,
+            "ticks_rerolled": rerolled,
         },
     )
     return InvalidationResult(
         journal_file_id=journal_file.id,
         raw_events_invalidated=raw_invalidated,
         presences_deleted=int(presences_deleted),
+        activities_deleted=int(activities_deleted),
+        ticks_rerolled=rerolled,
     )
 
 

@@ -34,16 +34,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edbgs.bgs import resolver
 from edbgs.bgs.attribution import DIVERGENCE_TOLERANCE, attribute_tick, divergent_cells
 from edbgs.bgs.weights import HALF_CLAIM_SCORE, MODEL_VERSION, WEIGHTS
+from edbgs.ingest.invalidation import invalidate_journal_file
 from edbgs.models.bgs import Activity, Attribution, Tick
 from edbgs.models.enums import (
     SOURCE_RANK,
     ActivityType,
     ActivityUnit,
+    JournalFileStatus,
+    JournalSource,
     ObservationSource,
     TickSource,
 )
 from edbgs.models.galaxy import Faction, PresenceObservation, StarSystem
 from edbgs.models.identity import Cmdr
+from edbgs.models.ingest import JournalFile
+from identity_fixtures import make_user
 
 pytestmark = [pytest.mark.db, pytest.mark.asyncio]
 
@@ -547,3 +552,86 @@ class TestRecomputation:
             )
         ).scalars().all()
         assert len(rows) == 1
+
+class TestInvalidationRerollsTheTick:
+    """`FR-ING-16`: "derived rows tracing to it are removed **and affected
+    ticks re-rolled**".
+
+    The re-roll is the half with teeth. Deleting a file's activity rows
+    without recomputing attribution would leave the panel showing an
+    explained score built from actions that no longer exist - a number with
+    no rows behind it, which is worse than a stale one because nothing on the
+    screen admits it.
+    """
+
+    async def test_attribution_is_recomputed_without_the_invalidated_activity(
+        self, db: AsyncSession
+    ) -> None:
+        home, _rival = await _seed(db)
+        first, second = await _two_ticks(db)
+        cmdr = await _cmdr(db)
+
+        # A delta for the second tick to explain.
+        await _observe(db, faction_id=home, influence=0.40, at=BASE + timedelta(minutes=5))
+        await _observe(
+            db, faction_id=home, influence=0.45, at=BASE + timedelta(days=1, minutes=5)
+        )
+
+        journal_file = JournalFile(
+            filename="reroll.log",
+            sha256="f" * 64,
+            size_bytes=1,
+            source=JournalSource.upload,
+            status=JournalFileStatus.done,
+            cmdr_id=cmdr.id,
+        )
+        db.add(journal_file)
+        await db.flush()
+
+        activity = await _activity(db, cmdr_id=cmdr.id, tick_id=second.id, beneficiary_id=home)
+        activity.journal_file_id = journal_file.id
+        await db.flush()
+
+        await resolver.resolve_tick(db, first)
+        await resolver.resolve_tick(db, second)
+        await attribute_tick(db, second)
+        # Flush, never commit. The `db` fixture truncates only the Phase 1
+        # tables, so the rest of this file relies on an uncommitted
+        # transaction being discarded at teardown; a commit here leaves ticks
+        # behind and the next run trips the non-overlapping-window exclusion
+        # constraint, which reads as unrelated flakiness.
+        await db.flush()
+
+        explained = (
+            await db.execute(
+                select(Attribution.explained_score).where(
+                    Attribution.tick_id == second.id, Attribution.faction_id == home
+                )
+            )
+        ).scalar_one()
+        assert explained > 0, "the activity must be explaining something first"
+
+        admin = await make_user(db, "reroll-admin@example.test", is_global_admin=True)
+        outcome = await invalidate_journal_file(
+            db,
+            journal_file=journal_file,
+            actor_user_id=admin.id,
+            reason="invalidated after the fact",
+        )
+        await db.flush()
+
+        assert outcome.activities_deleted == 1
+        assert outcome.ticks_rerolled >= 1
+
+        # The cell survives - the faction still moved - but nothing explains
+        # it any more, so the whole delta is residual.
+        row = (
+            await db.execute(
+                select(Attribution).where(
+                    Attribution.tick_id == second.id, Attribution.faction_id == home
+                )
+            )
+        ).scalar_one()
+        assert row.explained_score == 0
+        assert row.activity_count == 0
+

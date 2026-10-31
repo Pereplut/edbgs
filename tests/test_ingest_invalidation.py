@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from edbgs.ingest.invalidation import invalidate_journal_file, quarantine_cmdr, release_cmdr
 from edbgs.models.audit import AuditLog
+from edbgs.models.bgs import Activity
 from edbgs.models.galaxy import MonitoredSystem, PresenceObservation
 from edbgs.models.identity import Cmdr, UserCmdr
 from edbgs.models.ingest import JournalFile, RawEvent
@@ -29,6 +30,11 @@ from ingest_fixtures import SYNTHETIC_SYSTEM, corpus, ingest, make_squadron, syn
 pytestmark = [pytest.mark.db, pytest.mark.asyncio]
 
 PRESENCE_JOURNAL = "Journal.2026-03-07T094822.01.log"
+# The same file: it carries a `MissionAccepted` and market buys, so it
+# produces `activity` rows as well as presences. Named separately because the
+# activity test is about those rows, and a later fixture change should break
+# the right assertion.
+ACTIVITY_JOURNAL = PRESENCE_JOURNAL
 
 
 class TestInvalidation:
@@ -138,6 +144,61 @@ class TestInvalidation:
         await ingest_db.refresh(cmdr)
         assert cmdr.quarantined_at is None
 
+
+    async def test_invalidating_also_removes_the_activity_rows(
+        self, ingest_db: AsyncSession
+    ) -> None:
+        """`FR-ING-16`: *derived* rows, not just presences.
+
+        This was broken from Phase 5 until Phase 9. `activity` did not exist
+        when invalidation was written, and when it arrived nobody came back:
+        the FK is `ON DELETE CASCADE` but invalidation deliberately keeps the
+        `journal_file` row, so the cascade never fired and a file's bounties,
+        bonds and mission rows survived its invalidation - staying in
+        attribution while the presences they were recorded alongside were
+        deleted.
+        """
+        journal = corpus(ACTIVITY_JOURNAL)
+        await make_squadron(ingest_db, monitors=journal.systems)
+        admin = await make_user(ingest_db, "admin@example.test", is_global_admin=True)
+        result = await ingest(ingest_db, journal)
+        assert result.activities_written > 0, (
+            "this fixture must produce activity rows or the test proves nothing"
+        )
+
+        journal_file = (await ingest_db.execute(select(JournalFile))).scalar_one()
+        outcome = await invalidate_journal_file(
+            ingest_db,
+            journal_file=journal_file,
+            actor_user_id=admin.id,
+            reason="bad data",
+        )
+        await ingest_db.commit()
+
+        assert outcome.activities_deleted == result.activities_written
+        assert (
+            await ingest_db.execute(select(func.count()).select_from(Activity))
+        ).scalar_one() == 0
+
+    async def test_invalidating_a_file_with_no_activity_rerolls_nothing(
+        self, ingest_db: AsyncSession
+    ) -> None:
+        """The counter is honest: no resolved tick, nothing to re-roll."""
+        journal = corpus(PRESENCE_JOURNAL)
+        await make_squadron(ingest_db, monitors=journal.systems)
+        admin = await make_user(ingest_db, "admin@example.test", is_global_admin=True)
+        await ingest(ingest_db, journal)
+
+        journal_file = (await ingest_db.execute(select(JournalFile))).scalar_one()
+        outcome = await invalidate_journal_file(
+            ingest_db,
+            journal_file=journal_file,
+            actor_user_id=admin.id,
+            reason="no ticks resolved for this fixture",
+        )
+        await ingest_db.commit()
+
+        assert outcome.ticks_rerolled == 0
 
 class TestUploadSurface:
     async def test_upload_requires_an_acknowledged_privacy_notice(
