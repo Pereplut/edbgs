@@ -721,7 +721,8 @@ class TestTicks:
         assert [row["id"] for row in rows] == [seeded.tick_id]
         assert rows[0]["source"] == "inferred"
         assert rows[0]["confidence"] == pytest.approx(0.6)
-        # `D-26`: every tick is provisional until `OQ-02` is answered.
+        # Inferred, so provisional: the window is a bound, not an instant.
+        # An `api_confirmed` tick is the other case (`D-35`).
         assert rows[0]["is_provisional"] is True
         assert rows[0]["systems_agreeing"] == 3
 

@@ -36,6 +36,7 @@ from edbgs.settings import get_settings
 from edbgs.sources import status as edsm_status
 from edbgs.sources.backfill import backfill_system
 from edbgs.sources.edsm import EdsmClient
+from edbgs.sources.tick_api import TickApiClient
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +250,81 @@ async def _ingest_market_file(
     )
 
 
+def tick_api_client() -> TickApiClient:
+    """The tick API client a job uses, built from settings.
+
+    A function rather than a module-level instance so a test can replace it
+    and so each job gets a client carrying the current configuration — the
+    EDSM client is reached the same way for the same reason.
+    """
+    settings = get_settings()
+    return TickApiClient(
+        base_url=settings.tick_api_url,
+        timeout_seconds=settings.tick_api_timeout_seconds,
+    )
+
+
+async def poll_tick_api(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Confirm the latest community-API tick (`FR-BGS-07`, `OQ-02`, `D-35`).
+
+    Cheap and frequent: one request, and either a tick of ours gets
+    confirmed or a tick we could not have inferred gets recorded. It is
+    deliberately *not* the only path — `reconcile_tick_api` below is what
+    catches ticks we inferred late — because polling "latest" can only ever
+    speak about the most recent one.
+
+    A disabled or unreachable API is a no-op, not a failure: the inferred
+    detector carries on and every view goes on marking its ticks
+    provisional.
+    """
+    settings = get_settings()
+    if not settings.tick_api_enabled:
+        return {"skipped": "tick_api_enabled is false"}
+
+    client = tick_api_client()
+    async with session_scope(settings.database_url) as session:
+        tick = await ticks.fetch_api_tick(session, client)
+
+    if tick is None:
+        return {"confirmed": None}
+    return {
+        "confirmed": tick.id,
+        "source": tick.source.value,
+        "window_start": tick.window_start.isoformat(),
+    }
+
+
+async def reconcile_tick_api(
+    ctx: dict[str, Any], lookback_days: int | None = None
+) -> dict[str, Any]:
+    """Confirm every API tick over the last few days (`FR-BGS-07`).
+
+    Journals arrive late and out of order (`FR-ING-09`), so a tick can
+    become inferrable days after it happened — by which time the API's
+    "latest" has moved on and `poll_tick_api` can no longer confirm it.
+    This walks the same ground `detect_and_resolve_ticks` looks back over
+    and confirms whatever it now finds. Idempotent, so running it daily
+    costs one request and a handful of comparisons.
+    """
+    settings = get_settings()
+    if not settings.tick_api_enabled:
+        return {"skipped": "tick_api_enabled is false"}
+
+    days = lookback_days or settings.tick_api_backfill_days
+    since = datetime.now(UTC) - timedelta(days=days)
+    client = tick_api_client()
+
+    async with session_scope(settings.database_url) as session:
+        result = await ticks.sync_api_ticks(session, client, since=since)
+
+    return {
+        "fetched": result.fetched,
+        "confirmed": result.confirmed,
+        "created": result.created,
+        "error": result.failure,
+    }
+
+
 async def backfill_edsm_system(
     ctx: dict[str, Any], system_address: int, system_name: str | None = None
 ) -> dict[str, Any]:
@@ -443,6 +519,9 @@ __all__ = [
     "heartbeat",
     "ingest_upload",
     "poll_edsm",
+    "poll_tick_api",
     "read_heartbeat_age_seconds",
+    "reconcile_tick_api",
+    "tick_api_client",
     "write_heartbeat",
 ]

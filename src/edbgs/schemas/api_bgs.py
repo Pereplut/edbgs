@@ -20,9 +20,11 @@ looks plausible:
 - **`explained_score` is ordinal and unitless** and is never a predicted
   influence movement (`FR-ATR-08`, domain rule 8). `observed_delta` and
   `residual` are the only influence-unit quantities on an attribution row.
-- **A tick is a window, not an instant**, and until `OQ-02` is answered
-  every tick is `inferred` — so `confidence` and `source` travel with each
-  one rather than being assumed (`D-26`).
+- **A tick is a window, not an instant.** `source` says which signal
+  produced it and `confidence` how much to trust it, and both travel with
+  every tick rather than being assumed: an `inferred` window is a bound our
+  own observations support, an `api_confirmed` one agrees with the community
+  tick detector (`D-35`).
 """
 
 from __future__ import annotations
@@ -334,8 +336,11 @@ class TickOut(BaseModel):
     detected_at: datetime
     source: str = Field(
         description=(
-            "inferred or api_confirmed. Every tick is `inferred` until "
-            "`OQ-02` is answered (`D-26`)."
+            "`inferred` (detected from influence moving in several "
+            "independent monitored systems) or `api_confirmed` (agreed with "
+            "the community tick detector). A tick with `systems_agreeing` "
+            "of 0 came from the API alone, for a period with no observations "
+            "either side of it."
         )
     )
     confidence: float = Field(description="0.0–1.0. Inference alone is provisional.")

@@ -58,6 +58,10 @@ ALLOWED_HOSTS = {
     "www.edsm.net": "EDSM read-only API (FR-ING-07)",
     "eddn.edcd.io": "EDDN relay, subscribe-only, and its schema refs (FR-ING-06)",
     "inara.cz": "outbound deep links rendered in pages, never fetched (D-01, FR-UI-08)",
+    # A GET of a timestamp, with no request body and no query but a date
+    # range: nothing of this deployment's data is expressible in it, let
+    # alone market data (`FR-BGS-07`, `OQ-02`, `D-35`).
+    "tick.edcd.io": "community tick API, read-only (FR-BGS-07, D-35)",
 }
 
 _IMPORT = re.compile(r"^\s*(?:import|from)\s+([A-Za-z_][\w.]*)", re.MULTILINE)

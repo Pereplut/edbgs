@@ -9,7 +9,9 @@ validated and enqueued — journals first, then any `Market.json` beside
 them; `backfill_edsm_system` (Phase 3) seeds a newly monitored system
 from EDSM; `poll_edsm` (Phase 4) refreshes every monitored system twice a
 day (`FR-ING-07`). Tick detection and attribution rollups joined in Phases 5
-and 6; retention purges arrive in Phase 9 (03-ARCHITECTURE.md "worker").
+and 6; `poll_tick_api` and `reconcile_tick_api` confirm those ticks against
+the community API now that `OQ-02` is answered (`D-35`); retention purges
+arrive in Phase 9 (03-ARCHITECTURE.md "worker").
 
 Run with: `arq edbgs.worker.settings.WorkerSettings`.
 """
@@ -33,6 +35,8 @@ from edbgs.worker.jobs import (
     heartbeat,
     ingest_upload,
     poll_edsm,
+    poll_tick_api,
+    reconcile_tick_api,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,6 +66,8 @@ class WorkerSettings:
         ingest_upload,
         backfill_edsm_system,
         poll_edsm,
+        poll_tick_api,
+        reconcile_tick_api,
         detect_and_resolve_ticks,
         expire_stale_missions,
     ]
@@ -84,6 +90,24 @@ class WorkerSettings:
         # late and out of order (`FR-ING-09`), so a tick can become
         # detectable hours after it happened.
         cron(detect_and_resolve_ticks, minute=7, second=0, run_at_startup=True),
+        # The community tick API (`FR-BGS-07`, `OQ-02`, `D-35`). Every ten
+        # minutes rather than the 60 s the service suggests for a live
+        # display: what consumes a tick here is an hourly bucketing job, so
+        # a boundary that is minutes old is worth exactly as much as a fresh
+        # one, and this is a volunteer-run service. `run_at_startup` so a
+        # new deployment confirms its ticks as soon as it comes up.
+        cron(
+            poll_tick_api,
+            minute=set(range(0, 60, 10)),
+            second=23,
+            run_at_startup=True,
+        ),
+        # Daily, offset from the poll above. This one confirms ticks we
+        # inferred *late*, which a latest-only poll structurally cannot
+        # reach: journals arrive days after the session (`FR-ING-09`), and
+        # by the time a boundary becomes inferrable the API's "latest" has
+        # moved on several ticks.
+        cron(reconcile_tick_api, hour=5, minute=13, second=0, run_at_startup=True),
         # Daily. The grace period is ten days, so the hour does not matter.
         cron(expire_stale_missions, hour=4, minute=41, second=0),
     ]

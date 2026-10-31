@@ -45,11 +45,17 @@
   </table>
 </section>
 
+{# `OQ-02` is answered (`D-35`), so the note no longer explains an absent
+   API — it explains what the two labels mean, which is what a reader of a
+   mixed list actually needs. #}
 <p class="muted">
-  Every tick here is <strong>inferred</strong> from observed influence
-  movement. Confirming against a community tick API is not wired up: which
-  API to use is still an open question for this deployment
-  (<code>OQ-02</code>), and guessing at one would write confident, wrong
-  boundaries into influence history.
+  A tick marked <strong>inferred</strong> was detected from influence moving
+  in several independent monitored systems at once, and its window is the
+  span our own observations bound it to — it is provisional until confirmed.
+  <strong>api_confirmed</strong> means the
+  <a href="https://tick.edcd.io/" rel="noreferrer noopener">community tick
+  detector</a> reported a tick inside that window; its precise instant is on
+  the tick's own page. A tick with no systems agreeing came from the API
+  alone, in a period we had no observations either side of.
 </p>
 {% endblock %}

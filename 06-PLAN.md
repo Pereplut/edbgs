@@ -81,7 +81,9 @@ Journal parser (Pydantic discriminated unions), galaxy gate, dedup, `cmdr_locati
 
 `tick` with API + inferred detection, `presence_tick` resolver, tick reconciler, `activity`, `mission`, `mission_effect`, mission lifecycle and expiry job, activity views.
 
-*Scope note (`D-26`):* the **inferred** detector is complete; the community tick API half is not, because `OQ-02` is still open. Every tick is therefore `inferred` and every view says so. None of the acceptance criteria below depend on the API — it decides whether ticks are `api_confirmed`, not whether they exist — so answering `OQ-02` is an upgrade rather than a blocker. `promote_to_confirmed` is written and tested against the moment it is answered.
+*Scope note (`D-26`, now superseded by `D-35`):* the **inferred** detector was complete at the end of this phase; the community tick API half was not, because `OQ-02` was still open. None of the acceptance criteria below depended on the API — it decides whether ticks are `api_confirmed`, not whether they exist — so answering `OQ-02` was an upgrade rather than a blocker.
+
+*Completed after Phase 8 (`D-35`):* `OQ-02` is answered — EDCD's detector at <https://tick.edcd.io/> — and the API half is implemented: a ten-minute poll confirms the latest tick, a daily job reconciles the detector's own 96-hour lookback so a tick inferred late still gets confirmed, and the API can contribute a tick for a period we had no observations either side of. Confirmation sets `source`, `confidence` and `detected_at` and deliberately does not narrow the window; an unreachable API leaves every inferred tick untouched. The client's contract was verified against the live service, which is the one thing `D-26` insisted on before anything was written against it.
 
 **Done when:**
 - A mission accepted in one uploaded file and completed in another is a single `completed` record with effects attributed to the completion tick.

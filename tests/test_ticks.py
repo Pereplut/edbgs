@@ -534,19 +534,17 @@ class TestTickGaps:
         ).scalar_one() == 2
 
 
-class TestApiSeam:
-    """`OQ-02` is unanswered, and the code says so rather than guessing."""
+class TestApiPromotion:
+    """`OQ-02` is answered, so the API half is live (`D-35`).
 
-    async def test_the_api_client_refuses_to_invent_an_endpoint(
-        self, ingest_db: AsyncSession
-    ) -> None:
-        with pytest.raises(NotImplementedError, match="OQ-02"):
-            await ticks.fetch_api_tick(ingest_db)
+    The client and the promote-or-record path are covered in
+    `test_tick_api.py`, against bodies taken from the live service. What
+    stays here is the containment rule itself, which is the part of the
+    comparison that belongs to tick detection rather than to the client.
+    """
 
-    async def test_promotion_is_ready_for_when_it_is_answered(
-        self, ingest_db: AsyncSession
-    ) -> None:
-        """The comparison is containment, the only sensible test."""
+    async def test_promotion_is_containment(self, ingest_db: AsyncSession) -> None:
+        """The only sensible test between a precise instant and a window."""
         tick = Tick(
             window_start=BASE,
             window_end=BASE + timedelta(hours=4),
@@ -574,3 +572,19 @@ class TestApiSeam:
             ingest_db, outside, api_timestamp=BASE
         )
         assert outside.source is TickSource.inferred
+
+    async def test_the_window_end_is_exclusive(self, ingest_db: AsyncSession) -> None:
+        """`[window_start, window_end)`: a timestamp on the end is the next tick's."""
+        tick = Tick(
+            window_start=BASE,
+            window_end=BASE + timedelta(hours=1),
+            source=TickSource.inferred,
+            confidence=0.6,
+        )
+        ingest_db.add(tick)
+        await ingest_db.flush()
+
+        assert not await ticks.promote_to_confirmed(
+            ingest_db, tick, api_timestamp=BASE + timedelta(hours=1)
+        )
+        assert await ticks.promote_to_confirmed(ingest_db, tick, api_timestamp=BASE)

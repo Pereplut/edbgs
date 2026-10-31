@@ -78,6 +78,20 @@ class Settings(BaseSettings):
     # without letting one request carry a whole session.
     max_plugin_batch_lines: int = Field(default=1000, ge=1)
 
+    # --- Community tick API (FR-BGS-07, OQ-02) ------------------------------
+    # `OQ-02` is answered: EDCD's BGS tick detector. Configurable because a
+    # deployment with no outbound access should be able to turn it off
+    # cleanly rather than log a failed poll every ten minutes — the inferred
+    # detector works without it, which is the whole point of having two
+    # signals (`D-35`).
+    tick_api_url: str = "https://tick.edcd.io"
+    tick_api_enabled: bool = True
+    tick_api_timeout_seconds: float = Field(default=10.0, gt=0)
+    # How far back the daily reconciliation looks. Wider than
+    # `detect_and_resolve_ticks`' 96-hour lookback, so every tick that
+    # detector can still newly infer is inside the range this can confirm.
+    tick_api_backfill_days: int = Field(default=7, ge=1)
+
     # --- EDDN (Phase 4) -----------------------------------------------------
     eddn_relay_url: str = "tcp://eddn.edcd.io:9500"
     # 03-ARCHITECTURE.md: "a stalled connection (no message for

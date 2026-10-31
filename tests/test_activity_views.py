@@ -111,8 +111,10 @@ class TestTickPages:
         assert page.status_code == 200
         assert "provisional" in page.text
         assert "inferred" in page.text
-        # And it says why there is no confirmation available.
-        assert "OQ-02" in page.text
+        # And the page explains what the other label would mean, now that
+        # `OQ-02` is answered and confirmation is possible (`D-35`).
+        assert "api_confirmed" in page.text
+        assert "tick.edcd.io" in page.text
 
     async def test_the_tick_page_shows_the_window_not_an_instant(
         self, ingest_db: AsyncSession, client: httpx.AsyncClient

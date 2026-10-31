@@ -40,9 +40,11 @@ class TickView(BaseModel):
     def is_provisional(self) -> bool:
         """Inference alone is provisional, "and every view built on it says so".
 
-        03-ARCHITECTURE.md. Until `OQ-02` is answered there is no API to
-        confirm against, so every tick is provisional — which the tick list
-        states plainly rather than implying precision the data lacks.
+        03-ARCHITECTURE.md. A tick the community API has confirmed is not
+        provisional; one we only inferred is, however many systems agreed on
+        it, because the window is a bound rather than an instant. `OQ-02` is
+        answered (`D-35`), so a list now routinely holds both and the label
+        is the difference.
         """
         return self.source != TickSource.api_confirmed.value
 

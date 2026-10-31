@@ -8,9 +8,11 @@ residual").
 Both carry the framing the numbers need rather than leaving a client to
 supply its own:
 
-- every tick says whether it is provisional, because until `OQ-02` is
-  answered they all are (`D-26`), and a client plotting tick boundaries as
-  exact would be drawing precision the data does not have;
+- every tick says whether it is provisional and which signal produced it,
+  because an inferred window is a bound and an `api_confirmed` one is an
+  agreement with the community detector (`D-35`) — a client plotting an
+  inferred boundary as exact would be drawing precision the data does not
+  have;
 - every attribution row keeps `explained_score` separate from
   `observed_delta` and `residual`, because the first is ordinal and the
   others are influence units (`FR-ATR-08`, domain rule 8, `D-29`). Nothing

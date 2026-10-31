@@ -4,10 +4,18 @@ Implements FR-BGS-07 and 03-ARCHITECTURE.md "Tick detection".
 
 The BGS tick is roughly daily and moves. Two signals are specified:
 
-1. a **community tick API**, polled by the worker — precise, but which API
-   is `OQ-02` and still unanswered, so `fetch_api_tick` is a documented seam
-   rather than a guess at somebody's endpoint;
-2. **inference from our own data**, which is implemented here in full.
+1. a **community tick API**, polled by the worker — precise. `OQ-02` asked
+   which one; the answer is EDCD's detector at <https://tick.edcd.io/>, so
+   `fetch_api_tick` and `sync_api_ticks` are implemented against the
+   contract verified in `edbgs.sources.tick_api` (`D-35`, superseding
+   `D-26`);
+2. **inference from our own data**, which is implemented here in full and
+   remains the signal that works when the API is unreachable.
+
+The two are combined rather than ranked. Inference runs regardless and
+produces a window; the API confirms that window or contributes a tick our
+own data could not show. A tick API that is down leaves every inferred tick
+exactly as it was — it can add confidence, never remove it.
 
 Inference is deliberately conservative. "A tick boundary is inferred when
 influence values for the same (system, faction) change across observations
@@ -35,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edbgs.models.bgs import Tick
 from edbgs.models.enums import TickSource
 from edbgs.models.galaxy import PresenceObservation
+from edbgs.sources.tick_api import TickApiClient, TickApiFailure
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +73,13 @@ EXPECTED_MAX_TICK_GAP = timedelta(hours=36)
 
 INFERRED_CONFIDENCE = 0.6
 API_CONFIRMED_CONFIDENCE = 0.95
+
+# A tick the API reports and we never inferred is stored as a minimal
+# window, because the service gives an instant and the schema needs
+# `window_end > window_start`. One minute rather than one second so that a
+# second poll reporting the same tick a hair differently lands inside the
+# window we already wrote rather than beside it.
+API_TICK_WINDOW = timedelta(minutes=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,28 +339,158 @@ async def gaps_exceeding(
     return gaps
 
 
-async def fetch_api_tick(session: AsyncSession) -> Tick | None:
-    """The community tick API signal — **not implemented** (`OQ-02`).
+async def confirm_or_record(
+    session: AsyncSession, api_timestamp: datetime
+) -> tuple[Tick | None, bool]:
+    """Reconcile one API timestamp with what we have. `(tick, was_created)`.
 
-    `FR-BGS-07` specifies two signals and this is the other one. Which API to
-    use, and whether it is reachable from the deployment host, is `OQ-02` and
-    still open; 07-OPEN-QUESTIONS.md notes it "determines whether ticks are
-    `api_confirmed` or permanently `inferred`".
+    Three cases, and the order matters:
 
-    Guessing at somebody's endpoint would be worse than leaving this empty:
-    a wrong URL fails loudly, but a *plausible* one that returns a different
-    project's notion of a tick would write confident, wrong boundaries into
-    influence history. Until the question is answered, ticks stay `inferred`
-    and every view says so.
+    1. **A tick already covers that instant** - promote it if it is still
+       inferred, and leave an already-confirmed one alone. This is the
+       common case and the valuable one: our window says *roughly when*, the
+       API says *exactly when*, and agreement is what turns a provisional
+       boundary into a confirmed one.
+    2. **No tick covers it** - record one. The API knows about ticks our own
+       data cannot show, because inference needs observations either side of
+       the boundary and a squadron does not fly every day (`FR-BGS-07` names
+       the API as a detection signal, not only a confirmation one).
+    3. **An overlap we cannot place** - `record_tick` returns None rather
+       than violate the non-overlap constraint, and so do we.
 
-    When it is answered, the work is: fetch, compare against the inferred
-    window, and promote to `api_confirmed` with `API_CONFIRMED_CONFIDENCE`
-    where the two agree within tolerance.
+    A tick recorded from the API gets a **narrow window**, because that is
+    what the data supports: the service reports an instant, and representing
+    it as a wide window would claim an uncertainty that is not there. The
+    model anticipated both shapes - "a community API gives a timestamp with
+    good precision, inference gives a range ... everything downstream
+    buckets by containment, so both fit" (`edbgs.models.bgs.Tick`).
     """
-    raise NotImplementedError(
-        "OQ-02 is unanswered: no community tick API has been chosen. "
-        "Ticks are inferred from observed influence movement until it is."
+    existing = await tick_containing(session, api_timestamp)
+    if existing is not None:
+        promoted = await promote_to_confirmed(
+            session, existing, api_timestamp=api_timestamp
+        )
+        if promoted:
+            logger.info(
+                "tick.api_confirmed",
+                extra={
+                    "tick_id": existing.id,
+                    "api_timestamp": api_timestamp.isoformat(),
+                },
+            )
+        return existing, False
+
+    tick = await record_tick(
+        session,
+        window_start=api_timestamp,
+        window_end=api_timestamp + API_TICK_WINDOW,
+        source=TickSource.api_confirmed,
+        confidence=API_CONFIRMED_CONFIDENCE,
+        # Not one of ours: no system of ours agreed on it, because we had no
+        # observations either side of it to agree with.
+        systems_agreeing=0,
+        note="reported by the community tick API",
     )
+    if tick is None:
+        # An overlap that containment did not catch: the instant falls
+        # outside every window, but the narrow window we would have written
+        # straddles the edge of one. Rare, and the existing tick is the
+        # better record of the same event.
+        logger.info(
+            "tick.api_overlap_skipped",
+            extra={"api_timestamp": api_timestamp.isoformat()},
+        )
+        return None, False
+
+    tick.detected_at = api_timestamp
+    return tick, True
+
+
+async def fetch_api_tick(session: AsyncSession, client: TickApiClient) -> Tick | None:
+    """Poll the community tick API for the latest tick (`FR-BGS-07`).
+
+    `OQ-02` is answered - <https://tick.edcd.io/>, see `D-35` - so this is
+    no longer the documented seam it was in Phase 5. What it does is what
+    that seam said it would: "fetch, compare against the inferred window,
+    and promote to `api_confirmed` ... where the two agree within
+    tolerance".
+
+    Returns the tick the API's timestamp belongs to, or None when the API
+    could not be reached. **A failure changes nothing**: the inferred ticks
+    stand exactly as they were, every view goes on calling them provisional,
+    and the next poll tries again. A tick API that is down must not be able
+    to unconfirm history.
+    """
+    latest = await client.latest_tick()
+    if isinstance(latest, TickApiFailure):
+        logger.warning("tick.api_unavailable", extra={"reason": latest.reason})
+        return None
+
+    tick, _created = await confirm_or_record(session, latest)
+    return tick
+
+
+@dataclass(frozen=True, slots=True)
+class ApiSyncResult:
+    """What one pass over a range of API ticks did."""
+
+    fetched: int = 0
+    confirmed: int = 0
+    created: int = 0
+    failure: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.failure is None
+
+
+async def sync_api_ticks(
+    session: AsyncSession,
+    client: TickApiClient,
+    *,
+    since: datetime,
+    until: datetime | None = None,
+) -> ApiSyncResult:
+    """Confirm every tick the API reports over a window of days.
+
+    Polling the latest tick cannot confirm a tick we inferred *late*, and we
+    routinely do: journals arrive days after the session (`FR-ING-09`), so
+    `detect_and_resolve_ticks` looks back 96 hours and a boundary can become
+    detectable long after it happened. By then the API's "latest" has moved
+    on several ticks. This walks the same ground the detector does and
+    confirms what it finds.
+
+    Idempotent, and cheap to repeat: a tick already `api_confirmed` is left
+    alone by `promote_to_confirmed`, and one already recorded is refused by
+    `record_tick`.
+    """
+    until = until or datetime.now(UTC)
+    moments = await client.ticks_between(since.date(), until.date())
+    if isinstance(moments, TickApiFailure):
+        logger.warning("tick.api_sync_failed", extra={"reason": moments.reason})
+        return ApiSyncResult(failure=moments.reason)
+
+    confirmed = 0
+    created = 0
+    for moment in moments:
+        tick, was_created = await confirm_or_record(session, moment)
+        if was_created:
+            created += 1
+        elif tick is not None and tick.source is TickSource.api_confirmed:
+            confirmed += 1
+
+    logger.info(
+        "tick.api_synced",
+        # Not `created`: `LogRecord` already has one, and an `extra` key that
+        # collides with a reserved attribute raises at INFO and is silently
+        # fine at WARNING (see `tests/conftest.py`).
+        extra={
+            "fetched": len(moments),
+            "ticks_confirmed": confirmed,
+            "ticks_created": created,
+        },
+    )
+    return ApiSyncResult(fetched=len(moments), confirmed=confirmed, created=created)
 
 
 async def promote_to_confirmed(
@@ -352,11 +498,23 @@ async def promote_to_confirmed(
 ) -> bool:
     """Mark an inferred tick confirmed when the API agrees with it.
 
-    Ready for whenever `OQ-02` is answered: the comparison is containment,
-    which is the only test that makes sense between a precise timestamp and
-    a bounded window.
+    The comparison is containment, which is the only test that makes sense
+    between a precise timestamp and a bounded window.
+
+    **The window is not narrowed to the timestamp.** It is tempting - the
+    API is more precise than our inference - but moving `window_start`
+    reassigns every activity row between the old start and the new one into
+    the previous tick, which is a rewrite of attributed history on the
+    strength of one external reading. The precise instant is recorded in
+    `detected_at` instead, where it is readable without reinterpreting
+    anything, and the window stays the honest statement of what our own
+    observations bounded.
     """
     if not (tick.window_start <= api_timestamp < tick.window_end):
+        return False
+    if tick.source is TickSource.api_confirmed:
+        # Already confirmed, by this or an earlier poll. Not an error, and
+        # not a reason to rewrite `detected_at` on every pass.
         return False
     tick.source = TickSource.api_confirmed
     tick.confidence = API_CONFIRMED_CONFIDENCE

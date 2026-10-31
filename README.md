@@ -38,7 +38,9 @@ working conventions.
   twice-daily EDSM poll, `/healthz` reporting EDDN and EDSM ages, and the external health
   check in `scripts/healthcheck.py`.
 
-- Phase 5 — ticks, missions and activity: inferred tick detection, the `presence_tick`
+- Phase 5 — ticks, missions and activity: tick detection, inferred from observed
+  influence movement and confirmed against EDCD's community tick detector now that
+  `OQ-02` is answered (`D-35`); the `presence_tick`
   resolver with per-tick influence deltas, the reconciler that reassigns rows when a tick
   window is corrected, the mission lifecycle across files in either order, mission effects
   as signed integers, activity derivation from the event mapping, the expiry job, and the
