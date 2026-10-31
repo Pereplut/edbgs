@@ -18,6 +18,7 @@ The policy itself (`blocks`) is pure and tested without Redis or an app.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from time import monotonic
 
 import httpx
 import pytest
@@ -128,6 +129,70 @@ class TestTheFlag:
             assert await maintenance.is_enabled(unreachable) is False
         finally:
             await unreachable.aclose()
+
+
+@pytest.mark.db
+class TestTheFlagCache:
+    """Bounding what the flag costs when Redis is slow or gone.
+
+    This exists because of a measured failure, not a hypothetical one: with
+    Redis unreachable, the first version of this middleware put ~2.3 s of DNS
+    and connect timeout on *every* page render, turning a 25 ms page into a
+    2.3 s one and serialising 20 concurrent users into 45 s at p95. Failing
+    open was already correct; failing open quickly was the missing half.
+    """
+
+    async def test_an_unreachable_redis_fails_open_fast(self) -> None:
+        """The regression test for the load-test finding. A connect timeout
+        per request is what made the page unusable, so the bound matters as
+        much as the answer."""
+        maintenance.forget_cached_flag()
+        unreachable = get_redis("redis://127.0.0.1:1/0")
+        try:
+            started = monotonic()
+            assert await maintenance.is_enabled(unreachable) is False
+            first = monotonic() - started
+
+            started = monotonic()
+            assert await maintenance.is_enabled(unreachable) is False
+            second = monotonic() - started
+        finally:
+            await unreachable.aclose()
+            get_redis.cache_clear()
+            maintenance.forget_cached_flag()
+
+        # The first probe is bounded by the client's own timeout...
+        assert first < 2.0, f"first probe took {first:.2f}s"
+        # ...and the second does not probe at all.
+        assert second < 0.05, f"cached answer took {second:.3f}s"
+
+    async def test_the_answer_is_reused_within_the_window(
+        self, redis_client: Redis
+    ) -> None:
+        await maintenance.disable(redis_client)
+        assert await maintenance.is_enabled(redis_client) is False
+
+        # Set the key behind the cache's back - no `enable()`, so nothing
+        # invalidates - and the stale answer must still be returned.
+        await redis_client.set(maintenance.MAINTENANCE_KEY, "1")
+        try:
+            assert await maintenance.is_enabled(redis_client) is False
+        finally:
+            await redis_client.delete(maintenance.MAINTENANCE_KEY)
+            maintenance.forget_cached_flag()
+
+    async def test_toggling_through_enable_takes_effect_at_once(
+        self, redis_client: Redis
+    ) -> None:
+        """`enable`/`disable` invalidate, so the CLI is not seen to do nothing
+        for two seconds."""
+        await maintenance.disable(redis_client)
+        assert await maintenance.is_enabled(redis_client) is False
+        await maintenance.enable(redis_client)
+        try:
+            assert await maintenance.is_enabled(redis_client) is True
+        finally:
+            await maintenance.disable(redis_client)
 
 
 @pytest.mark.db

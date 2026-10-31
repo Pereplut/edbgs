@@ -36,7 +36,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edbgs.auth.passwords import hash_password
@@ -322,10 +322,231 @@ async def seed(session: AsyncSession) -> dict[str, int]:
     return counts
 
 
+async def seed_scale(
+    session: AsyncSession, *, systems: int, months: int, attribute: bool
+) -> dict[str, int]:
+    """A load-test-sized dataset: `NFR-PERF-01`'s "200 monitored systems and
+    12 months of ticks".
+
+    Separate from `seed()` rather than a parameter on it because the two have
+    different jobs. `seed()` is a dataset a human reads, with influence values
+    written out as a table so the pages can be checked by eye. This one exists
+    to be *big*, and nothing in it is worth reading - which is why it inserts
+    in bulk rather than through the ORM: 200 systems x 4 factions x 365 ticks
+    is roughly 292,000 observations, and `session.add` per row would take
+    longer than the measurement it is setting up for.
+
+    Influence is a deterministic walk rather than random, so two runs produce
+    the same database and a regression in a measured query cannot be blamed on
+    different data.
+
+    `attribute` is off by default: `attribute_all` over 365 ticks roughly
+    triples generation time, and the page `NFR-PERF-01` measures
+    (`/systems/{address}`) renders no attribution. Pass it when measuring the
+    panels instead.
+    """
+    counts: dict[str, int] = {}
+
+    user = User(
+        email=SEED_EMAIL,
+        display_name="Seed Admin",
+        password_hash=hash_password(SEED_PASSWORD),
+        is_global_admin=True,
+        privacy_notice_version=get_settings().privacy_notice_version,
+        privacy_notice_accepted_at=datetime.now(UTC),
+    )
+    session.add(user)
+    await session.flush()
+
+    cmdr = Cmdr(fid="F9900001", name="CMDR Seed")
+    session.add(cmdr)
+    await session.flush()
+    session.add(UserCmdr(cmdr_id=cmdr.id, user_id=user.id))
+
+    # A pool rather than one set per system: factions genuinely span systems,
+    # and it gives the faction pages something to be slow about too.
+    faction_pool = max(8, systems // 5)
+    faction_ids: list[int] = []
+    for index in range(faction_pool):
+        faction = Faction(name=f"Load Faction {index:04d}")
+        session.add(faction)
+        await session.flush()
+        faction_ids.append(faction.id)
+    counts["factions"] = len(faction_ids)
+
+    squadron = Squadron(
+        name="Sich Load Wing",
+        slug="sich-load-wing",
+        home_faction_id=faction_ids[0],
+    )
+    session.add(squadron)
+    await session.flush()
+    session.add(
+        SquadronFaction(
+            squadron_id=squadron.id,
+            faction_id=faction_ids[0],
+            relation=SquadronRelation.home,
+        )
+    )
+    session.add(Membership(user_id=user.id, squadron_id=squadron.id, role=Role.admiral))
+
+    # Each system gets four factions from the pool, chosen by stride so the
+    # home faction is present in many systems (which is what makes the
+    # monitored-systems page and the faction page realistic).
+    addresses: list[int] = []
+    cells: list[tuple[int, int]] = []
+    for index in range(systems):
+        address = SYSTEM_BASE + 1000 + index
+        addresses.append(address)
+        chosen = [faction_ids[0]] + [
+            faction_ids[(index * 3 + offset) % faction_pool] for offset in (1, 2, 3)
+        ]
+        for faction_id in dict.fromkeys(chosen):
+            cells.append((address, faction_id))
+    counts["systems"] = len(addresses)
+    counts["cells"] = len(cells)
+
+    await session.execute(
+        insert(StarSystem),
+        [
+            {
+                "system_address": address,
+                "name": f"Load System {index:04d}",
+                "x": float(index),
+                "y": 0.0,
+                "z": 0.0,
+                "population": 1_000_000,
+                "allegiance": "Independent",
+                "government": "Cooperative",
+                "security": "Medium",
+                "controlling_faction_id": faction_ids[0],
+            }
+            for index, address in enumerate(addresses)
+        ],
+    )
+    await session.execute(
+        insert(MonitoredSystem),
+        [{"squadron_id": squadron.id, "system_address": a} for a in addresses],
+    )
+    await session.execute(
+        insert(Station),
+        [
+            {
+                "market_id": 4_800_000_000 + index,
+                "name": f"Load Hub {index:04d}",
+                "system_address": address,
+                "controlling_faction_id": faction_ids[0],
+                "is_carrier": False,
+            }
+            for index, address in enumerate(addresses)
+        ],
+    )
+
+    # One tick per day. A real day sometimes holds two (`D-35`), but one per
+    # day is the right order of magnitude and keeps the windows trivially
+    # non-overlapping, which the exclusion constraint requires.
+    tick_count = max(1, round(months * 30.44))
+    first = datetime.now(UTC).replace(
+        hour=16, minute=0, second=0, microsecond=0
+    ) - timedelta(days=tick_count)
+    tick_rows = [
+        {
+            "window_start": first + timedelta(days=day),
+            "window_end": first + timedelta(days=day, hours=1),
+            "detected_at": first + timedelta(days=day, minutes=30),
+            "source": TickSource.inferred,
+            "confidence": 0.7,
+            "systems_agreeing": min(systems, 20),
+        }
+        for day in range(tick_count)
+    ]
+    await session.execute(insert(Tick), tick_rows)
+    counts["ticks"] = tick_count
+
+    tick_ids = list(
+        (
+            await session.execute(select(Tick.id, Tick.window_start).order_by(Tick.window_start))
+        ).all()
+    )
+    await session.commit()
+
+    # Observations, in chunks. One per cell per tick, stamped inside the
+    # window - outside it they resolve to nothing, which is the mistake the
+    # small seed already made once.
+    observations = 0
+    chunk: list[dict[str, object]] = []
+    for day, (_tick_id, window_start) in enumerate(tick_ids):
+        observed_at = window_start + timedelta(minutes=20)
+        for cell_index, (address, faction_id) in enumerate(cells):
+            # Deterministic sawtooth around 0.25: no RNG, so two runs of the
+            # generator produce byte-identical data and a slow query cannot be
+            # explained away as a different dataset.
+            influence = 0.25 + 0.02 * (((day + cell_index) % 11) - 5) / 5.0
+            chunk.append(
+                {
+                    "system_address": address,
+                    "faction_id": faction_id,
+                    "influence": round(influence, 4),
+                    "state": "None",
+                    "active_states": [],
+                    "pending_states": [],
+                    "recovering_states": [],
+                    "happiness": "$Faction_HappinessBand2;",
+                    "is_controlling": faction_id == faction_ids[0],
+                    "observed_at": observed_at,
+                    "source": ObservationSource.journal,
+                    "source_rank": SOURCE_RANK[ObservationSource.journal],
+                    "cmdr_id": cmdr.id,
+                    "parser_version": PARSER_VERSION,
+                }
+            )
+            observations += 1
+        if len(chunk) >= 20_000:
+            await session.execute(insert(PresenceObservation), chunk)
+            await session.commit()
+            chunk = []
+            print(f"  ... {observations} observations", flush=True)
+    if chunk:
+        await session.execute(insert(PresenceObservation), chunk)
+        await session.commit()
+    counts["observations"] = observations
+
+    print("  resolving ticks ...", flush=True)
+    resolved = await resolver.resolve_all(session)
+    counts["presence_tick_cells"] = sum(result.cells_resolved for result in resolved)
+    await session.commit()
+
+    if attribute:
+        print("  attributing ticks ...", flush=True)
+        attributed = await attribution.attribute_all(session)
+        counts["attribution_cells"] = sum(result.cells for result in attributed)
+        await session.commit()
+
+    return counts
+
+
 async def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="seed",
         description="Create a synthetic local dataset (NFR-OPS-07).",
+    )
+    parser.add_argument(
+        "--scale",
+        action="store_true",
+        help=(
+            "generate a load-test dataset instead of the readable one "
+            "(NFR-PERF-01). Slow and large; see --systems and --months."
+        ),
+    )
+    parser.add_argument("--systems", type=int, default=200)
+    parser.add_argument("--months", type=int, default=12)
+    parser.add_argument(
+        "--attribute",
+        action="store_true",
+        help=(
+            "also run the attribution rollup over the scaled dataset. Roughly "
+            "triples generation time and the system page renders none of it."
+        ),
     )
     parser.add_argument(
         "--force",
@@ -362,7 +583,20 @@ async def main(argv: list[str] | None = None) -> int:
             emptied = await wipe(session)
             print(f"--force: truncated {emptied} tables.")
 
-        counts = await seed(session)
+        if args.scale:
+            print(
+                f"Generating a load dataset: {args.systems} systems, "
+                f"{args.months} months. This takes a while.",
+                flush=True,
+            )
+            counts = await seed_scale(
+                session,
+                systems=args.systems,
+                months=args.months,
+                attribute=args.attribute,
+            )
+        else:
+            counts = await seed(session)
         await session.commit()
 
     print("Seeded:")

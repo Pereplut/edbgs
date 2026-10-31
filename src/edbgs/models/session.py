@@ -36,6 +36,11 @@ def get_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(database_url, pool_pre_ping=True)
 
 
+# Long enough for a local Redis under load, short enough that an outage
+# costs milliseconds per request rather than seconds.
+REDIS_PROBE_TIMEOUT_SECONDS = 0.25
+
+
 @cache
 def get_redis(redis_url: str) -> Redis:
     """Return a process-wide cached Redis client for `redis_url`.
@@ -46,7 +51,17 @@ def get_redis(redis_url: str) -> Redis:
     and the maintenance middleware would fail on the first request. A cached
     accessor works identically in both, which is the point.
     """
-    client: Redis = Redis.from_url(redis_url)
+    # Short timeouts, because the maintenance middleware reads this on every
+    # request (`NFR-OPS-07`) and a flag lookup must never become the page's
+    # latency. Found by load test: with an unreachable Redis the default
+    # settings cost ~2.3 s per request in DNS and connect timeouts, which
+    # made a 25 ms page take 2.3 s and serialised 20 concurrent users into 45
+    # s. Failing open is right (`D-37`); failing open *slowly* is not.
+    client: Redis = Redis.from_url(
+        redis_url,
+        socket_connect_timeout=REDIS_PROBE_TIMEOUT_SECONDS,
+        socket_timeout=REDIS_PROBE_TIMEOUT_SECONDS,
+    )
     return client
 
 

@@ -254,6 +254,30 @@ and the login form fails CSRF with "This form expired".
 
 `make` with no target lists the rest.
 
+## Load testing
+
+```sh
+make loaddata   # 200 systems, 365 ticks, ~286k observations (a few minutes)
+make loadtest   # 20 concurrent users against a system page
+```
+
+`NFR-PERF-01` asks for p95 < 500 ms on a system page with 12 months of
+history. Last measured: **p95 326 ms** over 400 samples at 20 concurrent
+users. The figures and the two defects the measurement exposed are recorded
+in `06-PLAN.md` under Phase 9.
+
+The harness reports p50/p95/p99 and the maximum, never a mean alone, and
+refuses to report a percentile at all unless every sample was a `200` — a run
+that measured login redirects is fast and meaningless. The budget check is
+the script's exit code rather than a test, because a percentile measured on a
+CI runner describes the runner's neighbours.
+
+Running outside Compose, point it at the right services:
+
+```sh
+EDBGS_REDIS_URL=redis://127.0.0.1:6379/0 EDBGS_SESSION_COOKIE_SECURE=false EDBGS_DATABASE_URL=postgresql+asyncpg://edbgs:edbgs@127.0.0.1:5432/edbgs   make loadtest
+```
+
 ## Maintenance mode
 
 Before a migration (`NFR-OPS-07`):

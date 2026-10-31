@@ -24,6 +24,8 @@ help:
 	@echo "  make migrate    alembic upgrade head"
 	@echo "  make seed       synthetic local dataset, from empty (NFR-OPS-07)"
 	@echo "  make reseed     drop the data, migrate, seed again"
+	@echo "  make loaddata   200 systems / 12 months of ticks (NFR-PERF-01)"
+	@echo "  make loadtest   p95 page render under 20 concurrent users"
 	@echo "  make test       pytest (needs services for the db tier)"
 	@echo "  make check      ruff + mypy --strict"
 	@echo "  make down       stop the services"
@@ -56,6 +58,16 @@ seed: migrate
 .PHONY: reseed
 reseed: migrate
 	$(PYTHON) scripts/seed.py --force
+
+# NFR-PERF-01. Two steps on purpose: generating 286,525 observations takes a
+# few minutes, and you measure many times against one dataset.
+.PHONY: loaddata
+loaddata: migrate
+	$(PYTHON) scripts/seed.py --force --scale --systems 200 --months 12
+
+.PHONY: loadtest
+loadtest:
+	$(PYTHON) scripts/loadtest.py
 
 .PHONY: test
 test:

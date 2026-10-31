@@ -158,7 +158,12 @@ Retention purge with partition drops, reprocessing job, encrypted backup/restore
 - Maintenance mode serves a read-only notice while a migration runs, and ingestion resumes from the plugin spool afterwards without loss.
 - A parser change plus reprocess rebuilds derived rows from retained raw events, with `parser_version` bumped.
 - Purging raw events records the boundary and the UI marks pre-boundary periods non-reprocessable.
-- p95 system-page render < 500 ms with 200 monitored systems and 12 months of ticks.
+- p95 system-page render < 500 ms with 200 monitored systems and 12 months of ticks. **Measured** (`scripts/seed.py --scale` then `scripts/loadtest.py`, `NFR-PERF-01`): 200 systems, 365 ticks, 286,525 observations, 20 concurrent users, 400 samples - **p95 326 ms**, p50 239 ms, p99 363 ms. The figure is a deployment observation and belongs to the host it was taken on; the harness checks the budget in its own exit code rather than as a pytest assertion, because a percentile measured on a CI runner describes the runner's neighbours and a flaky performance gate is one people learn to re-run until it passes.
+
+  Two real defects had to be fixed to get there, both found by measuring and neither guessable from reading:
+
+  - `edbgs.bgs.presence._latest_per_cell` took no filter, so every system page ran `DISTINCT ON` across the whole of `presence_observation` and discarded all but four rows - a sequential scan plus a 12 MB external merge sort, 255 ms, per render. Pushing the caller's predicate into the subquery lets the index that already existed do the work: 2.5 ms for the identical result. End to end, p95 1682 ms -> 326 ms.
+  - the Phase 9 maintenance middleware (`NFR-OPS-07`) put a Redis probe on every request, and with Redis unreachable that cost a full connect timeout each time - a 25 ms page became 2.3 s and 20 concurrent users serialised into **45 s**. Failing open was already right; failing open *fast* needed short client timeouts, a two-second answer cache, single-flight so a cache miss cannot stampede, and a 100 ms ceiling on the probe. With Redis down the page is now 319 ms at p95.
 
 ---
 

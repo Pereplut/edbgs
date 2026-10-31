@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from edbgs.models.galaxy import (
     Faction,
@@ -60,14 +61,41 @@ class ResolvedPresence:
         return (datetime.now(UTC) - self.observed_at).total_seconds()
 
 
-def _latest_per_cell() -> Select[tuple[int, int, int]]:
+def _latest_per_cell(
+    *scope: ColumnElement[bool],
+) -> Select[tuple[int, int, int]]:
     """Pick the winning observation id for each `(system, faction)` cell.
 
     `DISTINCT ON` rather than a window function or a correlated subquery:
     Postgres does exactly this job in one index-ordered pass, and the
     ordering *is* the precedence rule, written once.
+
+    **`scope` is not optional in practice, and the reason is measured**
+    (`NFR-PERF-01`). This subquery used to take no filter: callers narrowed
+    the *outer* query instead, which meant every system page ran `DISTINCT ON`
+    across the whole of `presence_observation` and then threw away all but
+    four rows. With 200 systems and 12 months of ticks - 286,525 observations
+    - that was a sequential scan plus a 12 MB external merge sort, 255 ms of
+    it, on every render; under 20 concurrent users the page took **45
+    seconds** at p95 against a 500 ms budget.
+
+    Pushing the same predicate in here lets `ix_presence_observation_system_
+    faction_observed` do the work: the identical result in 2.5 ms, a hundred
+    times faster, with no new index - the index was always there and the query
+    simply could not reach it. Anything calling this without a scope reverts
+    to the slow shape, so add the filter here rather than on the result.
+
+    **The pushdown is only sound for predicates on the partition columns**
+    - `system_address` and `faction_id`, which is what all three callers
+    pass. Filtering on those cannot change which row wins a cell, because
+    `DISTINCT ON` already groups by exactly them: narrowing to one system
+    removes whole cells, never a cell's winner. A predicate on anything else
+    - `influence > 0.5`, `source`, an `observed_at` range - would change the
+    answer rather than only the cost, by hiding the real winner and promoting
+    a row that lost. Such a filter belongs on the *outer* query, where
+    `_presence_rows` also applies it.
     """
-    return (
+    statement = (
         select(
             PresenceObservation.system_address,
             PresenceObservation.faction_id,
@@ -82,17 +110,25 @@ def _latest_per_cell() -> Select[tuple[int, int, int]]:
             PresenceObservation.source_rank.asc(),
         )
     )
+    return statement.where(*scope) if scope else statement
 
 
-def _presence_rows() -> Select[tuple[PresenceObservation, Faction, StarSystem]]:
+def _presence_rows(
+    *scope: ColumnElement[bool],
+) -> Select[tuple[PresenceObservation, Faction, StarSystem]]:
     """The winning observation per cell, with its faction and system.
+
+    `scope` is applied to the inner `DISTINCT ON` **and** to the outer query.
+    Both, deliberately: the inner one is what makes it fast (see
+    `_latest_per_cell`), and the outer one is what keeps it correct if a
+    caller ever passes a predicate the subquery cannot narrow on.
 
     The `StarSystem` join is outer — a system can have observations before
     anything names it — so the third column is None in practice even though
     SQLAlchemy types it as the model.
     """
-    latest = _latest_per_cell().subquery("latest")
-    return (
+    latest = _latest_per_cell(*scope).subquery("latest")
+    statement = (
         select(PresenceObservation, Faction, StarSystem)
         .join(latest, latest.c.id == PresenceObservation.id)
         .join(Faction, Faction.id == PresenceObservation.faction_id)
@@ -100,6 +136,7 @@ def _presence_rows() -> Select[tuple[PresenceObservation, Faction, StarSystem]]:
             StarSystem, StarSystem.system_address == PresenceObservation.system_address
         )
     )
+    return statement.where(*scope) if scope else statement
 
 
 def _to_resolved(
@@ -126,7 +163,7 @@ async def presences_in_system(
     session: AsyncSession, system_address: int
 ) -> list[ResolvedPresence]:
     """Current presences in one system, most influential first (`UC-05` step 2)."""
-    statement = _presence_rows().where(
+    statement = _presence_rows(
         PresenceObservation.system_address == system_address
     )
     rows = [
@@ -151,7 +188,7 @@ async def presences_of_faction(
     and a faction page that listed systems the squadron does not watch would
     be showing data it has no business collecting.
     """
-    statement = _presence_rows().where(PresenceObservation.faction_id == faction_id)
+    statement = _presence_rows(PresenceObservation.faction_id == faction_id)
     rows = [
         _to_resolved(observation, faction, system)
         for observation, faction, system in await session.execute(statement)
@@ -274,7 +311,7 @@ async def monitored_systems_for(
     )
 
     by_system: dict[int, list[ResolvedPresence]] = {}
-    statement = _presence_rows().where(
+    statement = _presence_rows(
         PresenceObservation.system_address.in_(addresses)
     )
     for observation, faction, system in await session.execute(statement):
