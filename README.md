@@ -224,6 +224,36 @@ older than 18 hours, the worker has gone quiet, or a dependency check is failing
 alerts even without `--notify`. Which channel and who receives it is still `OQ-10`; any URL
 that accepts a POST body works, ntfy and Discord webhooks included.
 
+## Local development data
+
+```sh
+make services migrate seed
+```
+
+`make seed` (`NFR-OPS-07`) writes a synthetic squadron, three systems, three
+factions, four ticks with influence movement either side of them, and some
+activity to attribute — then runs the **real** resolver and attribution
+rollup over it, so the pages show the numbers the code produces rather than
+numbers the seed asserted.
+
+Everything is invented. It has to be: `tests/fixtures/` is real commanders'
+journals supplied out of band and is not in the repository, so a clone has
+nothing to seed from — and a dev dataset built from real journals would put
+other people's flight history on every contributor's laptop. Seeded system
+addresses sit above `9_000_000_000_000`, which no real `SystemAddress`
+reaches, so a seeded row is identifiable forever.
+
+It refuses a database that already holds data, because it writes an admin
+account whose password is printed in `scripts/seed.py`. `make reseed`
+truncates everything and seeds again — only ever point it at a throwaway
+local database.
+
+Running the app outside Compose over plain HTTP? Set
+`EDBGS_SESSION_COOKIE_SECURE=false`, or the session cookie is never sent back
+and the login form fails CSRF with "This form expired".
+
+`make` with no target lists the rest.
+
 ## Backups
 
 One command, encrypted at rest (`NFR-OPS-02`, `NFR-PRIV-04`):
