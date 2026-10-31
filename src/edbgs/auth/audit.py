@@ -45,6 +45,7 @@ class AuditAction(StrEnum):
     journal_file_invalidated = "journal_file.invalidated"
     cmdr_quarantined = "cmdr.quarantined"
     cmdr_released = "cmdr.released"
+    period_reprocessed = "period.reprocessed"
 
 
 def record(

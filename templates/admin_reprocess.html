@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{# FR-ING-14, FR-ING-12. Reprocessing rebuilds derived rows from the SAME raw
+   events — it cannot remove data that should never have arrived. That is
+   invalidation's job (domain rule 12), and the copy below says so, because
+   an operator reaching for this tool to fix bad data would otherwise
+   faithfully rebuild the same bad rows and think the problem was addressed. #}
+{% block content %}
+<h1>Reprocess</h1>
+<p class="muted">
+  Rebuilds a period's derived rows from the raw events we still hold, using
+  the current parser. It does not re-read any file and it cannot remove bad
+  data — to do that, invalidate the source
+  <a href="/admin/journals">on the journal files page</a>.
+</p>
+<p class="muted">
+  Current parser version: <strong>{{ parser_version }}</strong>.
+  {% if boundary %}
+    Raw events before <strong>{{ boundary.strftime('%Y-%m-%d') }}</strong> have
+    been purged, so periods below that date can no longer be rebuilt.
+  {% else %}
+    No raw events have been purged, so every period is still rebuildable.
+  {% endif %}
+</p>
+
+<section class="card">
+  {% if not periods %}
+    <p class="muted">No raw events are stored yet.</p>
+  {% else %}
+    <table>
+      <thead>
+        <tr>
+          <th>Period</th><th>Raw events</th><th>State</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for period in periods %}
+          <tr class="{{ '' if period.reprocessable else 'blocked' }}">
+            <td>{{ period.label }}</td>
+            <td class="muted">{{ period.raw_events }}</td>
+            <td>
+              {% if period.reprocessable %}
+                rebuildable
+              {% else %}
+                {# Never a bare disabled control: the reason is the whole
+                   point of marking the period at all. #}
+                not reprocessable — {{ period.reason }}
+              {% endif %}
+            </td>
+            <td class="actions">
+              {% if period.reprocessable %}
+                <form method="post" action="/admin/reprocess/{{ period.slug }}" class="inline">
+                  <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
+                  <button type="submit">Rebuild</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+{% endblock %}

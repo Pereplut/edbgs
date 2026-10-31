@@ -454,6 +454,46 @@ async def _ingest_one(
         return
 
     # --- Stage 6: derive --------------------------------------------------
+    await derive_stored_event(
+        session,
+        event=event,
+        payload=payload,
+        cmdr=cmdr,
+        journal_file=journal_file,
+        game_version=game_version,
+        system_address=system_address,
+        market_id=market_id,
+        factions=factions,
+        raw_event_id=raw_event_id,
+        result=result,
+    )
+
+
+async def derive_stored_event(
+    session: AsyncSession,
+    *,
+    event: JournalEvent,
+    payload: dict[str, object],
+    cmdr: Cmdr,
+    journal_file: JournalFile,
+    game_version: str,
+    system_address: int | None,
+    market_id: int | None,
+    factions: FactionCache,
+    raw_event_id: int,
+    result: FileResult,
+) -> None:
+    """Stage 6 alone, for an event that is already stored.
+
+    Public because reprocessing (`FR-ING-14`, `edbgs.ingest.reprocess`) is
+    exactly this stage run again over retained `raw_event` rows: Stages 1-5
+    already happened and their results are *on the row* - the stripped
+    payload, and the `system_address` / `market_id` the context resolver
+    settled. Re-resolving context during a reprocess would be wrong as well
+    as wasteful, because the timeline has grown since, and `FR-ING-09`'s
+    order-independence guarantee is that a row's context is whatever the
+    timeline said at its own timestamp.
+    """
     if isinstance(event, PositionEvent) and event.event in PRESENCE_EVENTS:
         await _derive_presence(
             session,

@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from edbgs.ingest.reprocess import Period
 from edbgs.models.enums import IngestJobStatus
 from edbgs.models.identity import Cmdr
 from edbgs.models.ingest import IngestJob, JournalFile
@@ -175,3 +176,36 @@ class MonitoredSystemView(BaseModel):
     def display_name(self) -> str:
         """Names are display only; the address is the identity (`D-03`)."""
         return self.name or f"System {self.system_address}"
+
+class ReprocessPeriodView(BaseModel):
+    """One month on the admin reprocess page (`FR-ING-14`).
+
+    `reprocessable` is false for a period whose raw events the retention
+    purge has dropped. Such a period is still listed and its derived rows are
+    still real - they are simply no longer rebuildable, and `reason` says so
+    rather than leaving a disabled control to be guessed at.
+    """
+
+    month: datetime
+    raw_events: int
+    reprocessable: bool
+    reason: str | None = None
+
+    @property
+    def label(self) -> str:
+        return f"{self.month:%B %Y}"
+
+    @property
+    def slug(self) -> str:
+        """`YYYY-MM`, as the reprocess route takes it."""
+        return f"{self.month:%Y-%m}"
+
+    @classmethod
+    def from_period(cls, period: Period) -> ReprocessPeriodView:
+        return cls(
+            month=period.month,
+            raw_events=period.raw_events,
+            reprocessable=period.reprocessable,
+            reason=period.reason,
+        )
+

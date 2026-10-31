@@ -20,6 +20,7 @@ a non-admin: an admin surface is not something a pilot should learn exists.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
@@ -40,11 +41,14 @@ from edbgs.auth.dependencies import (
     client_ip,
 )
 from edbgs.auth.errors import ServiceError
+from edbgs.ingest import reprocess
+from edbgs.ingest.derive import PARSER_VERSION
 from edbgs.ingest.invalidation import invalidate_journal_file
+from edbgs.ingest.retention import current_boundary
 from edbgs.models.identity import Cmdr
 from edbgs.models.ingest import JournalFile
 from edbgs.views.identity import AdminUserView, AuditEntryView
-from edbgs.views.ingest import JournalFileView
+from edbgs.views.ingest import JournalFileView, ReprocessPeriodView
 
 router = APIRouter(prefix="/admin")
 
@@ -212,3 +216,87 @@ async def invalidate_journal(
             f"and kept as the record of what was removed."
         ),
     )
+
+@router.get("/reprocess", response_class=HTMLResponse)
+async def reprocess_page(
+    request: Request,
+    settings: SettingsDep,
+    db: DbSession,
+    principal: CurrentAdmin,
+    session: OptionalSession,
+) -> HTMLResponse:
+    """Periods holding raw events, and whether each can be rebuilt.
+
+    A period behind the retention boundary is listed and marked rather than
+    hidden: its derived rows are still the squadron's history, and the thing
+    the operator needs to know is that a parser fix will not reach them
+    (`FR-ING-12`, `FR-ING-14`).
+    """
+    found = await reprocess.periods(db)
+    boundary = await current_boundary(db)
+
+    return render_page(
+        request,
+        "admin_reprocess.html",
+        settings,
+        title="Reprocess",
+        principal=principal,
+        session=session,
+        periods=[ReprocessPeriodView.from_period(period) for period in found],
+        boundary=boundary,
+        parser_version=PARSER_VERSION,
+    )
+
+
+@router.post("/reprocess/{slug}")
+async def reprocess_period(
+    request: Request,
+    slug: str,
+    settings: SettingsDep,
+    db: DbSession,
+    principal: CurrentAdmin,
+    _csrf: CsrfProtected,
+) -> RedirectResponse:
+    """Rebuild one month's derived rows from its retained raw events."""
+    try:
+        month = datetime.strptime(slug, "%Y-%m").replace(tzinfo=UTC)
+    except ValueError:
+        return redirect("/admin/reprocess", settings, error("That is not a period."))
+
+    outcome = await reprocess.reprocess_month(
+        db, month=month, actor_user_id=principal.user.id
+    )
+
+    if not outcome.ran:
+        # A refusal is the expected answer for a purged period, not a
+        # failure: say why and change nothing.
+        return redirect(
+            "/admin/reprocess",
+            settings,
+            error(outcome.refused or "That period cannot be reprocessed."),
+        )
+
+    audit.record(
+        db,
+        action=AuditAction.period_reprocessed,
+        target_type="period",
+        target_id=slug,
+        actor_user_id=principal.user.id,
+        after={
+            "raw_events_read": outcome.raw_events_read,
+            "activities_rebuilt": outcome.activities_written,
+            "presences_rebuilt": outcome.presences_written,
+            "parser_version": outcome.parser_version,
+        },
+    )
+    await db.commit()
+
+    return redirect(
+        "/admin/reprocess",
+        settings,
+        success(
+            f"Rebuilt {outcome.month:%B %Y} from {outcome.raw_events_read} raw "
+            f"events at parser version {outcome.parser_version}."
+        ),
+    )
+

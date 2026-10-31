@@ -34,6 +34,12 @@
     {% if page.is_admin %}
       <a href="/admin/users">Users</a>
       <a href="/admin/audit">Audit</a>
+      {# `/admin/journals` has existed since Phase 2 with no link to it,
+         reachable only by typing the URL. Added here alongside Reprocess
+         because an invalidation page nobody can find is an FR-ING-16
+         control that effectively does not exist. #}
+      <a href="/admin/journals">Journals</a>
+      <a href="/admin/reprocess">Reprocess</a>
     {% endif %}
     <form method="post" action="/logout" class="inline">
       <input type="hidden" name="csrf_token" value="{{ page.csrf_token }}">
