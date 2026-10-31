@@ -42,3 +42,10 @@ caddy_config/
 # `scripts/make_synthetic_fixtures.py` regenerates the synthetic tier; the
 # journal and market corpora are supplied out of band.
 tests/fixtures/
+
+# Encrypted database backups (`scripts/backup.sh`, NFR-PRIV-04). Encrypted,
+# but still personal data and still large - and a backup committed beside the
+# code is a backup stored with its own recovery path, which defeats the
+# point. The default EDBGS_BACKUP_DIR; override it to somewhere off the
+# repository entirely on a real deployment.
+backups/

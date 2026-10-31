@@ -224,6 +224,31 @@ older than 18 hours, the worker has gone quiet, or a dependency check is failing
 alerts even without `--notify`. Which channel and who receives it is still `OQ-10`; any URL
 that accepts a POST body works, ntfy and Discord webhooks included.
 
+## Backups
+
+One command, encrypted at rest (`NFR-OPS-02`, `NFR-PRIV-04`):
+
+```sh
+./scripts/backup.sh
+```
+
+It dumps straight into gpg over a pipe — the plaintext never reaches the
+disk — then verifies the archive and deletes it if it is not a complete
+dump. Restore with:
+
+```sh
+./scripts/restore.sh backups/edbgs-<stamp>.sql.gpg edbgs_restored
+```
+
+The target database is required and is deliberately never the live one.
+
+**[`docs/RUNBOOK-backup-restore.md`](docs/RUNBOOK-backup-restore.md) is the
+procedure**, and it is self-contained: creating the passphrase, scheduling,
+verifying an archive, restoring beside the live database, comparing the two,
+and swapping over. It also records what the dump does *not* contain — Redis,
+`.env`, and the pilots' plugin spools — because a restore that gets the
+database back and nothing else is only a partial recovery.
+
 ## Database migrations
 
 ```powershell
