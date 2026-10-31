@@ -82,6 +82,12 @@ class PageContext(BaseModel):
     csrf_token: str = ""
     can_create_squadron: bool = False
     flashes: list[FlashMessage] = []
+    # The raw-event retention window, in days (`OQ-05`). On the page because
+    # `NFR-PRIV-04` requires the privacy notice to *state* the period rather
+    # than gesture at "a schedule set by the operator" - and because the
+    # notice is a partial included from several pages, each of which would
+    # otherwise be a place to forget it.
+    retention_days: int = 180
 
     @property
     def is_admin(self) -> bool:

@@ -46,7 +46,11 @@
 
   <h3>How long</h3>
   <p>
-    Raw journal lines are purged on a retention schedule set by the operator.
+    Raw journal lines are kept for {{ page.retention_days }} days and then
+    purged. Because they are stored in monthly batches that are discarded
+    whole, a line may survive up to a month beyond that; none survives
+    longer. Purging them does not change what the site shows — it removes
+    only the ability to rebuild those pages from the original lines.
     Aggregated tick history is kept indefinitely, because it is the record the
     squadron exists to keep.
   </p>

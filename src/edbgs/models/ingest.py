@@ -211,6 +211,53 @@ class RawEvent(Base):
     )
 
 
+class RetentionPurge(Base):
+    """One execution of the raw-event retention purge (`FR-ING-12`, `OQ-05`).
+
+    The row exists for the sake of `boundary`, which is the thing the purge
+    destroys information about: once a partition is dropped, nothing in the
+    database says those raw events ever existed, so a reprocess
+    (`FR-ING-14`) over that period would silently rebuild derived rows from
+    an empty source and look like it had succeeded. The boundary is what lets
+    the UI mark those periods non-reprocessable instead.
+
+    `boundary` is the start of the oldest partition still retained *after*
+    this purge, not `now - retention_days`. Partitions are dropped whole, so
+    the oldest surviving one usually begins earlier than the nominal cutoff;
+    recording the cutoff would overstate what we no longer have.
+
+    Append-only. A later purge adds a row with a newer boundary, and the
+    current boundary is the newest of them - never an update, because the
+    history of what was dropped and when is the audit trail for an operation
+    that is not reversible.
+    """
+
+    __tablename__ = "retention_purge"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    executed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Null when the scheduled job ran it rather than an admin pressing the
+    # button; `SET NULL` because deleting the operator must not delete the
+    # record of what was purged.
+    executed_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("user.id", ondelete="SET NULL")
+    )
+    # The setting in force at the time, so a later change to it does not
+    # retroactively reinterpret this row.
+    retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Start of the oldest partition retained after this purge. Raw events
+    # before it no longer exist.
+    boundary: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Partition names, oldest first. Empty when the purge found nothing to
+    # drop, which is the normal case on most days and is still recorded.
+    partitions_dropped: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default="[]"
+    )
+    rows_dropped: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
 class CmdrLocationHistory(Base):
     """Where a commander was, and when. Four columns by design.
 

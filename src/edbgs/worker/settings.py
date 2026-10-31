@@ -10,8 +10,9 @@ them; `backfill_edsm_system` (Phase 3) seeds a newly monitored system
 from EDSM; `poll_edsm` (Phase 4) refreshes every monitored system twice a
 day (`FR-ING-07`). Tick detection and attribution rollups joined in Phases 5
 and 6; `poll_tick_api` and `reconcile_tick_api` confirm those ticks against
-the community API now that `OQ-02` is answered (`D-35`); retention purges
-arrive in Phase 9 (03-ARCHITECTURE.md "worker").
+the community API now that `OQ-02` is answered (`D-35`); `purge_raw_events_job`
+drops expired raw-event partitions weekly (Phase 9, `FR-ING-12`)
+(03-ARCHITECTURE.md "worker").
 
 Run with: `arq edbgs.worker.settings.WorkerSettings`.
 """
@@ -36,6 +37,7 @@ from edbgs.worker.jobs import (
     ingest_upload,
     poll_edsm,
     poll_tick_api,
+    purge_raw_events_job,
     reconcile_tick_api,
 )
 
@@ -68,6 +70,7 @@ class WorkerSettings:
         poll_edsm,
         poll_tick_api,
         reconcile_tick_api,
+        purge_raw_events_job,
         detect_and_resolve_ticks,
         expire_stale_missions,
     ]
@@ -108,6 +111,12 @@ class WorkerSettings:
         # by the time a boundary becomes inferrable the API's "latest" has
         # moved on several ticks.
         cron(reconcile_tick_api, hour=5, minute=13, second=0, run_at_startup=True),
+        # Weekly (`FR-ING-12`, `OQ-05`). The unit of work is a whole monthly
+        # partition, so a daily run would find nothing to do on nearly every
+        # day; weekly leaves a partition standing at most six days past
+        # eligibility, well inside the slack a month-granular drop already
+        # carries. Sunday early, away from the other crons.
+        cron(purge_raw_events_job, weekday=6, hour=3, minute=19, second=0),
         # Daily. The grace period is ten days, so the hour does not matter.
         cron(expire_stale_missions, hour=4, minute=41, second=0),
     ]

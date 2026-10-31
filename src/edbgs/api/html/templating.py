@@ -92,6 +92,7 @@ def render_page(
         csrf_token=session.csrf if session is not None else "",
         can_create_squadron=principal.can_create_squadron if principal is not None else False,
         flashes=flashes,
+        retention_days=settings.raw_event_retention_days,
     )
 
     body = get_environment().get_template(template).render(

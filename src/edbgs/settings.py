@@ -60,7 +60,12 @@ class Settings(BaseSettings):
     # Version string recorded in `user.privacy_notice_version` when an
     # invitee acknowledges the notice (NFR-PRIV-04). Bump it when the notice
     # text changes; existing acknowledgements then read as out of date.
-    privacy_notice_version: str = "2026-09-05"
+    # Bumped for Phase 9: the notice now states the retention period as a
+    # number of days rather than "a schedule set by the operator", which
+    # `NFR-PRIV-04` requires and `OQ-05` finally fixed. A changed notice
+    # means existing acknowledgements read as out of date, which is the
+    # intended effect and not a migration.
+    privacy_notice_version: str = "2026-10-31"
 
     # --- Ingestion (Phase 2) ------------------------------------------------
     # FR-ING-01: "<= 4 MB each (configurable), <= 50 MB per request". `AS-02`
@@ -91,6 +96,20 @@ class Settings(BaseSettings):
     # `detect_and_resolve_ticks`' 96-hour lookback, so every tick that
     # detector can still newly infer is inside the range this can confirm.
     tick_api_backfill_days: int = Field(default=7, ge=1)
+
+    # --- Retention (Phase 9, FR-ING-12, OQ-05) ------------------------------
+    # 180 days, answered by `OQ-05`. This bounds how far back a *reparse* can
+    # reach (`FR-ING-14`), not how long anything is visible: derived rows are
+    # forever either way.
+    #
+    # The purge drops whole monthly partitions, so a partition survives until
+    # its newest possible row is past the cutoff. The effective boundary is
+    # therefore the start of the oldest retained partition - up to a month
+    # older than `now - retention_days` - and that is the figure recorded and
+    # shown, because rounding it to 180 days would claim raw events we no
+    # longer hold. Never trimmed to the cutoff by deleting rows inside a
+    # partition: that is the mass delete the partitioning exists to avoid.
+    raw_event_retention_days: int = Field(default=180, ge=1)
 
     # --- EDDN (Phase 4) -----------------------------------------------------
     eddn_relay_url: str = "tcp://eddn.edcd.io:9500"

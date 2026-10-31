@@ -24,6 +24,7 @@ from edbgs.bgs import attribution, conflicts, resolver, ticks
 from edbgs.ingest.missions import expire_missions
 from edbgs.ingest.monitoring import load_monitored_systems
 from edbgs.ingest.pipeline import FileResult, ingest_journal_file
+from edbgs.ingest.retention import purge_raw_events
 from edbgs.ingest.upload import mark_finished, mark_running
 from edbgs.logging import log_extra
 from edbgs.market.ingest import apply_snapshot
@@ -509,6 +510,30 @@ async def expire_stale_missions(ctx: dict[str, Any]) -> dict[str, Any]:
     return {"expired": len(expired)}
 
 
+async def purge_raw_events_job(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Drop raw-event partitions past the retention window (`FR-ING-12`).
+
+    Weekly, not daily: the unit of work is a whole month's partition, so on
+    27 days out of 28 a daily run would scan the partition list and find
+    nothing droppable. Running weekly means a partition lives at most six
+    days past the day it became eligible, which is inside the slack that
+    dropping whole months already implies (`OQ-05`).
+
+    `executed_by` is left null — this is the scheduled run, not an admin
+    pressing the button, and the audit row says which by that absence.
+    """
+    settings = get_settings()
+    async with session_scope(settings.database_url) as session:
+        outcome = await purge_raw_events(
+            session, retention_days=settings.raw_event_retention_days
+        )
+    return {
+        "partitions_dropped": outcome.partitions_dropped,
+        "rows_dropped": outcome.rows_dropped,
+        "boundary": outcome.boundary.isoformat(),
+    }
+
+
 __all__ = [
     "HEARTBEAT_INTERVAL_SECONDS",
     "HEARTBEAT_KEY",
@@ -520,6 +545,7 @@ __all__ = [
     "ingest_upload",
     "poll_edsm",
     "poll_tick_api",
+    "purge_raw_events_job",
     "read_heartbeat_age_seconds",
     "reconcile_tick_api",
     "tick_api_client",

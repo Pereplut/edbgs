@@ -51,6 +51,7 @@ from edbgs.models.ingest import (
     IngestJob,
     JournalFile,
     RawEvent,
+    RetentionPurge,
 )
 from edbgs.models.market import Commodity, MarketItem, MarketState
 from edbgs.models.tenancy import Invitation, Membership, Squadron, SquadronFaction
@@ -93,6 +94,7 @@ __all__ = [
     "PresenceObservation",
     "PresenceTick",
     "RawEvent",
+    "RetentionPurge",
     "Role",
     "Squadron",
     "SquadronFaction",
