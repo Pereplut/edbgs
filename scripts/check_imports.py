@@ -100,13 +100,21 @@ def _run(module: str, *, path_entries: list[str], isolated: bool) -> str | None:
 def check() -> list[tuple[str, str]]:
     """Import everything. Returns `(module, error)` for each failure.
 
-    **Concurrently**, which is not a micro-optimisation. Each import is its
-    own interpreter loading fastapi, sqlalchemy and pydantic, and that costs
-    whatever this machine costs - measured at 0.6 s on a warm filesystem and
-    15 s on a cold or antivirus-scanned one. Serially that is the difference
-    between 9 seconds and four minutes for the same answer, and a check this
-    slow is one people stop running. The work is spent waiting on
-    subprocesses, so threads are the right tool and the GIL is not involved.
+    **Concurrently**, which is not a micro-optimisation. Each of the four app
+    entry points is its own interpreter loading fastapi, sqlalchemy and
+    pydantic - about 2 s each on a healthy machine, and the whole set run
+    serially costs more than half a minute. Concurrently the total is roughly
+    one import, because every subprocess is spent waiting rather than
+    computing: threads are the right tool and the GIL is not involved.
+    Measured at 2.7 s against 30 s serial.
+
+    That margin matters more than it looks. During one spell on the
+    development machine the figures were 15.5 s per import and 18 s for this
+    whole check - and a no-op `python -c "pass"` was simultaneously 657 ms
+    against a normal 97 ms, the same ~7x factor. The slowdown was below
+    Python, in process startup and file I/O alike, and had nothing to do with
+    these imports; it simply multiplies by however many interpreters you
+    start. Serially that spell would have cost four minutes.
     """
     app_path = [str(REPO_ROOT / "src"), str(REPO_ROOT / "scripts")]
     plugin_path = [str(REPO_ROOT / "plugin" / "sich")]
