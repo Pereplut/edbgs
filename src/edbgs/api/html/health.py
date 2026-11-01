@@ -15,13 +15,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from hmac import compare_digest
+from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Header, Response
+from fastapi.responses import PlainTextResponse
 from redis.asyncio import Redis
 from sqlalchemy import text
 
+from edbgs import metrics as metrics_collector
+from edbgs.auth.errors import not_found
 from edbgs.eddn import status as eddn_status
-from edbgs.models.session import get_engine
+from edbgs.models.session import get_engine, get_redis, session_scope
 from edbgs.schemas.health import (
     CheckResult,
     EddnStatusView,
@@ -117,8 +122,10 @@ async def healthz(response: Response) -> HealthResponse:
     module docstring for why a starting subsystem must not turn the endpoint
     red.
 
-    Still deferred (NFR-OPS-03): queue depth and parse-failure rate, which
-    belong with Phase 9's metrics.
+    Queue depth and the parse-failure rate are deliberately *not* here:
+    they landed in Phase 9 as `/metrics` (`NFR-OPS-04`), where a scraper can
+    graph them. `/healthz` stays a liveness answer rather than growing into a
+    second metrics endpoint with no labels and no history.
     """
     settings = get_settings()
 
@@ -144,3 +151,43 @@ async def healthz(response: Response) -> HealthResponse:
         eddn=subsystems.eddn,
         edsm=subsystems.edsm,
     )
+
+@router.get("/metrics", response_class=PlainTextResponse)
+async def metrics(authorization: Annotated[str | None, Header()] = None) -> Response:
+    """Prometheus exposition for `NFR-OPS-04`.
+
+    **404, not 401, when no token is configured**, and 404 on a wrong one.
+    The endpoint either exists for the scraper that holds the credential or
+    does not exist at all; answering 401 would confirm to anyone asking that
+    this deployment has metrics worth guessing at, which is a free hint for
+    nothing gained. Same reasoning as the admin routes, which 404 for a
+    non-admin.
+
+    Unlike `/healthz` this is **not** anonymous. `/healthz` is deliberately
+    open because the external check (`NFR-OPS-06`) polls it and reports only
+    up/down; metrics carry volumes and queue depth, which describe how busy a
+    squadron is.
+    """
+    settings = get_settings()
+    expected = settings.metrics_token
+    if not expected:
+        raise not_found("Not found.")
+
+    presented = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        presented = authorization[len("bearer ") :].strip()
+    # Constant time: the comparison is against a shared secret, and a short
+    # circuit on the first wrong byte is a usable oracle (`NFR-SEC-01`).
+    if not presented or not compare_digest(presented, expected):
+        raise not_found("Not found.")
+
+    redis: Redis = get_redis(settings.redis_url)
+    async with session_scope(settings.database_url) as session:
+        snapshot = await metrics_collector.collect(session, redis)
+
+    return PlainTextResponse(
+        content=metrics_collector.render(snapshot),
+        # The 0.0.4 text format, which is what every Prometheus understands.
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+

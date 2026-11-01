@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     # detector can still newly infer is inside the range this can confirm.
     tick_api_backfill_days: int = Field(default=7, ge=1)
 
+    # --- Metrics (Phase 9, NFR-OPS-04, D-38) --------------------------------
+    # Bearer token for `/metrics`. **Empty disables the endpoint**, which is
+    # the safe default: queue depth and ingest volume are not secrets but they
+    # are an activity signal, and `NFR-OPS-05` means the only thing a scraper
+    # can reach is whatever Caddy exposes. A session cannot be used here -
+    # Prometheus does not log in - so a shared token it sends as a bearer is
+    # the mechanism that fits.
+    metrics_token: str = ""
+
     # --- Maintenance mode (Phase 9, NFR-OPS-07, D-37) -----------------------
     # A static override that forces read-only mode on. The normal toggle is a
     # Redis key (`edbgs.maintenance`), because changing a setting means

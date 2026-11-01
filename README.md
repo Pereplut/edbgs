@@ -254,6 +254,30 @@ and the login form fails CSRF with "This form expired".
 
 `make` with no target lists the rest.
 
+## Metrics
+
+`NFR-OPS-04` — events ingested, parse failures, EDDN lag, queue depth — at
+`/metrics` in Prometheus exposition format.
+
+Off by default. Set `EDBGS_METRICS_TOKEN` to a long random value and have the
+scraper send it as a bearer token; without a token configured the endpoint
+404s, and a wrong token 404s too, so it never confirms its own existence.
+
+```sh
+curl -H "Authorization: Bearer $EDBGS_METRICS_TOKEN" https://localhost/metrics
+```
+
+Unlike `/healthz`, which is deliberately anonymous for the external check,
+metrics carry ingest volumes and queue depth — an activity signal rather than
+up/down.
+
+The numbers come from Redis and Postgres rather than an in-process registry,
+because `eddn` and `worker` publish no ports of their own (`NFR-OPS-05`), so
+a scraper only ever reaches `web`; `D-38` sets out why that rules
+`prometheus_client` out rather than being a preference. An unreadable source
+**omits** its metric instead of reporting zero: a queue depth of 0 and an
+unreachable Redis are different facts.
+
 ## Load testing
 
 ```sh
