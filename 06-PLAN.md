@@ -151,11 +151,13 @@ EDMC plugin (tail, batch, spool, retry, token config), `/api/v1` read endpoints,
 
 Retention purge with partition drops, reprocessing job, encrypted backup/restore runbook, rate limiting, CSP, metrics, `make seed`, maintenance mode, load test at 20 concurrent users.
 
+*Scope note (`D-39`):* **rate limiting is deferred post-v1**; everything else in that list shipped. It is the one item here that no `FR-*` or `NFR-*` ever required - it appears in this sentence and nowhere else in the spec set - and "in scope because a plan line says so" is how a feature gets either quietly dropped or quietly over-built. The three things it could mean want different mechanisms and different keys, and choosing among them is a threat-model decision rather than an implementation one. CSP was already in place from `NFR-SEC-02`, so the only unmet part of this sentence is the deferred one.
+
 **Done when:**
 - `pg_dump` → fresh instance → identical page output, following the runbook only.
 - Backups are encrypted at rest and the runbook covers restoring from an encrypted dump (`NFR-PRIV-04`).
 - `make seed` produces a usable local dataset from empty in one command (`NFR-OPS-07`).
-- Maintenance mode serves a read-only notice while a migration runs, and ingestion resumes from the plugin spool afterwards without loss.
+- Maintenance mode serves a read-only notice while a migration runs, and ingestion resumes from the plugin spool afterwards without loss. *Verification note:* the first clause is asserted directly - a read is served with the banner, a write gets `503` with `Retry-After`. The second, in its literal form, is a deployment observation like Phase 8's own spool criteria. What is asserted automatically is the seam the clause depends on: the server's **actual** reply to a refused ingest is handed to the plugin's **own** classifier, which must return `RETRY` rather than `REFUSED`. That is the whole mechanism - a `423` or `409` would be classified as a bad batch and dropped (`D-37`), and checked against the shipped classifier the two cannot drift apart.
 - A parser change plus reprocess rebuilds derived rows from retained raw events, with `parser_version` bumped.
 - Purging raw events records the boundary and the UI marks pre-boundary periods non-reprocessable.
 - p95 system-page render < 500 ms with 200 monitored systems and 12 months of ticks. **Measured** (`scripts/seed.py --scale` then `scripts/loadtest.py`, `NFR-PERF-01`): 200 systems, 365 ticks, 286,525 observations, 20 concurrent users, 400 samples - **p95 326 ms**, p50 239 ms, p99 363 ms. The figure is a deployment observation and belongs to the host it was taken on; the harness checks the budget in its own exit code rather than as a pytest assertion, because a percentile measured on a CI runner describes the runner's neighbours and a flaky performance gate is one people learn to re-run until it passes.
@@ -169,7 +171,7 @@ Retention purge with partition drops, reprocessing job, encrypted backup/restore
 
 ## Deferred (post-v1)
 
-Discord webhooks (`FR-BGS` alerts), colonisation tracking, expansion target suggestions, INF cap modelling, outfitting/shipyard, route planning, price history, email delivery for invitations, fitted (rather than ordinal) attribution weights.
+Discord webhooks (`FR-BGS` alerts), colonisation tracking, expansion target suggestions, INF cap modelling, outfitting/shipyard, route planning, price history, email delivery for invitations, fitted (rather than ordinal) attribution weights, **request rate limiting** (`D-39`).
 
 ---
 

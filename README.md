@@ -13,7 +13,10 @@ working conventions.
 
 ## Status
 
-**Phase 8 (plugin and API) complete**, per `06-PLAN.md`.
+**Phase 9 (hardening) complete**, per `06-PLAN.md` — every requirement with an ID is
+implemented. Rate limiting is deferred post-v1 (`D-39`): it is named in Phase 9's scope
+line and by no requirement anywhere, and what it should protect is a threat-model
+decision rather than an implementation one.
 
 - Phase 0 — skeleton: application factory, settings, structured logging, `/healthz`, Alembic
   chain, Compose topology (`proxy`, `web`, `worker`, `eddn`, `postgres`, `redis`).
@@ -70,7 +73,12 @@ working conventions.
   and the EDMC plugin in `plugin/sich` — batching, a durable SQLite spool,
   jittered backoff, and a hard stop with a message when a token is revoked.
 
-Not built yet: hardening (Phase 9).
+- Phase 9 — hardening: raw-event retention purge by monthly partition drop with a
+  recorded boundary, the reprocess job and the UI that marks pre-boundary periods
+  non-reprocessable, the encrypted backup and restore runbook, `make seed`, read-only
+  maintenance mode, Prometheus metrics at `/metrics`, `/healthz` completed with queue
+  depth and the one-hour parse-failure rate, the external check's queue-depth alert,
+  and the load harness that measured p95 326 ms against a 500 ms budget.
 
 ## The EDMC plugin
 
