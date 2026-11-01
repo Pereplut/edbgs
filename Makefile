@@ -27,7 +27,7 @@ help:
 	@echo "  make loaddata   200 systems / 12 months of ticks (NFR-PERF-01)"
 	@echo "  make loadtest   p95 page render under 20 concurrent users"
 	@echo "  make test       pytest (needs services for the db tier)"
-	@echo "  make check      ruff + mypy --strict"
+	@echo "  make check      ruff + mypy --strict + import smoke test"
 	@echo "  make down       stop the services"
 	@echo
 	@echo "First run:  make services migrate seed"
@@ -73,7 +73,14 @@ loadtest:
 test:
 	$(PYTHON) -m pytest
 
+# Three gates, and the third is not redundant: neither `ruff` nor
+# `mypy --strict` notices a circular import. One slipped past both in Phase 9
+# while breaking every entry point, so `check_imports.py` imports each of them
+# in its own interpreter. Comments live here rather than inside the recipe -
+# a `#` line between recipe lines is accepted by GNU make and is not worth
+# relying on.
 .PHONY: check
 check:
 	$(PYTHON) -m ruff check .
 	$(PYTHON) -m mypy --strict src tests scripts plugin
+	$(PYTHON) scripts/check_imports.py

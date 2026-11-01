@@ -71,5 +71,13 @@ jobs:
         # inside somebody else's application on a pilot's machine.
         run: mypy --strict src tests scripts plugin
 
+      - name: Imports (every entry point, fresh interpreter)
+        # Neither gate above notices a circular import: one slipped past both
+        # in Phase 9 while breaking every entry point. `pytest` covers this
+        # too (`tests/test_imports.py`), but a dedicated step fails in seconds
+        # with the ImportError on screen rather than part-way through the
+        # database tier.
+        run: python scripts/check_imports.py
+
       - name: Test (pytest, fast + db tiers)
         run: pytest -v --maxfail=1
