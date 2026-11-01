@@ -56,6 +56,33 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "-ra"
 
+# One warning, suppressed by exact coroutine name and nothing wider.
+#
+# asyncpg cancels an in-flight command by scheduling `Connection._cancel`
+# and never awaiting it - it relies on the loop still running, which in the
+# application it is. pytest-asyncio gives each test its own loop and closes
+# it the moment the test ends, so the coroutine is collected unrun and
+# reported against whichever later, unrelated test happened to trigger the
+# collection. The cancellations come from the places that wrap a query in
+# `asyncio.wait_for`, `/healthz`'s database ping most of all.
+#
+# Suppressed rather than fixed after trying: draining pending tasks before
+# the loop closes does not help, because the coroutine is created *after*
+# that point, from an asyncpg transport callback with no project frames in
+# its traceback. There is nothing in this repository to change.
+#
+# **Scoped to this coroutine on purpose.** `Connection\._cancel` and nothing
+# else, so any other "never awaited" - a real bug, and one of the most
+# useful warnings Python emits - still fails into view. A blanket
+# `ignore::RuntimeWarning` here would be how the next genuine one goes
+# unnoticed. `tests/test_warning_filters.py` reads this list and proves the
+# filter is that narrow.
+# A TOML multi-line literal, so neither TOML nor Python mangles the regex's
+# backslash on the way to `warnings.filterwarnings`.
+filterwarnings = [
+    '''ignore:coroutine 'Connection\._cancel' was never awaited:RuntimeWarning''',
+]
+
 # ---------------------------------------------------------------------------
 # ruff
 # ---------------------------------------------------------------------------

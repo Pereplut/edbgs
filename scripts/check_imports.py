@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -97,22 +98,42 @@ def _run(module: str, *, path_entries: list[str], isolated: bool) -> str | None:
 
 
 def check() -> list[tuple[str, str]]:
-    """Import everything. Returns `(module, error)` for each failure."""
-    failures: list[tuple[str, str]] = []
+    """Import everything. Returns `(module, error)` for each failure.
 
+    **Concurrently**, which is not a micro-optimisation. Each import is its
+    own interpreter loading fastapi, sqlalchemy and pydantic, and that costs
+    whatever this machine costs - measured at 0.6 s on a warm filesystem and
+    15 s on a cold or antivirus-scanned one. Serially that is the difference
+    between 9 seconds and four minutes for the same answer, and a check this
+    slow is one people stop running. The work is spent waiting on
+    subprocesses, so threads are the right tool and the GIL is not involved.
+    """
     app_path = [str(REPO_ROOT / "src"), str(REPO_ROOT / "scripts")]
-    for module in (*ENTRY_POINTS, *SCRIPTS):
-        error = _run(module, path_entries=app_path, isolated=False)
-        if error is not None:
-            failures.append((module, error))
-
     plugin_path = [str(REPO_ROOT / "plugin" / "sich")]
-    for module in PLUGIN_MODULES:
-        error = _run(module, path_entries=plugin_path, isolated=True)
-        if error is not None:
-            failures.append((f"plugin/{module}", error))
 
-    return failures
+    # `(label, module, path, isolated)`. The label is what a failure prints:
+    # a plugin module is named `plugin/client` so it is not mistaken for a
+    # top-level one.
+    jobs: list[tuple[str, str, list[str], bool]] = [
+        *((m, m, app_path, False) for m in (*ENTRY_POINTS, *SCRIPTS)),
+        *((f"plugin/{m}", m, plugin_path, True) for m in PLUGIN_MODULES),
+    ]
+
+    failures: list[tuple[str, str]] = []
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = {
+            pool.submit(_run, module, path_entries=path, isolated=isolated): label
+            for label, module, path, isolated in jobs
+        }
+        for future in as_completed(futures):
+            error = future.result()
+            if error is not None:
+                failures.append((futures[future], error))
+
+    # Sorted, so the output does not depend on which subprocess finished
+    # first - a check whose output reorders between runs is a check nobody
+    # can diff.
+    return sorted(failures)
 
 
 def main() -> int:
