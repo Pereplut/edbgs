@@ -26,6 +26,8 @@ from sqlalchemy import text
 from edbgs import metrics as metrics_collector
 from edbgs.auth.errors import not_found
 from edbgs.eddn import status as eddn_status
+from edbgs.ingest.parse_rate import read_parse_failure_rate
+from edbgs.metrics import ARQ_QUEUE_KEY
 from edbgs.models.session import get_engine, get_redis, session_scope
 from edbgs.schemas.health import (
     CheckResult,
@@ -64,6 +66,8 @@ class _Subsystems:
     """Everything read from Redis in one visit."""
 
     worker_heartbeat_age: float | None = None
+    queue_depth: int | None = None
+    parse_failure_rate_1h: float | None = None
     eddn: EddnStatusView = field(default_factory=EddnStatusView)
     edsm: EdsmStatusView = field(default_factory=EdsmStatusView)
 
@@ -101,6 +105,15 @@ async def _read_subsystems(client: Redis) -> _Subsystems:
     eddn = await eddn_status.read_status(client)
     return _Subsystems(
         worker_heartbeat_age=heartbeat,
+        # `NFR-OPS-06` alerts on this, so it is read here rather than left to
+        # `/metrics`: the external check polls this endpoint and holds no
+        # metrics token.
+        queue_depth=int(await client.zcard(ARQ_QUEUE_KEY)),
+        # Published by the worker every five minutes rather than computed
+        # here: the figure behind it is a JSONB scan of `ingest_job`, and a
+        # liveness endpoint that slows down as the deployment gets busier
+        # has its failure mode backwards.
+        parse_failure_rate_1h=await read_parse_failure_rate(client),
         eddn=EddnStatusView(
             connected=eddn.connected,
             last_message_age_seconds=eddn.last_message_age_seconds,
@@ -113,6 +126,7 @@ async def _read_subsystems(client: Redis) -> _Subsystems:
     )
 
 
+
 @router.get("/healthz", response_model=HealthResponse)
 async def healthz(response: Response) -> HealthResponse:
     """Report database and Redis health.
@@ -122,10 +136,12 @@ async def healthz(response: Response) -> HealthResponse:
     module docstring for why a starting subsystem must not turn the endpoint
     red.
 
-    Queue depth and the parse-failure rate are deliberately *not* here:
-    they landed in Phase 9 as `/metrics` (`NFR-OPS-04`), where a scraper can
-    graph them. `/healthz` stays a liveness answer rather than growing into a
-    second metrics endpoint with no labels and no history.
+    Queue depth and the one-hour parse-failure rate complete 05-API.md's
+    shape for this endpoint. They are here *as well as* in `/metrics`
+    (`NFR-OPS-04`) and that is not duplication: `NFR-OPS-06` has the external
+    check poll this endpoint, and that check holds no metrics token. Both are
+    reported and neither is scored, exactly like the subsystem ages - the
+    external check owns the thresholds (`D-24`).
     """
     settings = get_settings()
 
@@ -150,7 +166,10 @@ async def healthz(response: Response) -> HealthResponse:
         worker=WorkerStatus(last_heartbeat_age_seconds=subsystems.worker_heartbeat_age),
         eddn=subsystems.eddn,
         edsm=subsystems.edsm,
+        queue_depth=subsystems.queue_depth,
+        parse_failure_rate_1h=subsystems.parse_failure_rate_1h,
     )
+
 
 @router.get("/metrics", response_class=PlainTextResponse)
 async def metrics(authorization: Annotated[str | None, Header()] = None) -> Response:

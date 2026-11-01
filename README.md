@@ -208,8 +208,12 @@ Then:
 
 ## Monitoring the deployment
 
-`/healthz` reports database, Redis, worker, EDDN and EDSM status. The subsystem blocks
-carry ages and never flip the overall status — see `D-24`.
+`/healthz` reports database, Redis, worker, EDDN and EDSM status, plus queue depth and
+the one-hour parse-failure rate — 05-API.md's full shape. The subsystem blocks carry
+current readings and never flip the overall status; the external check owns the
+thresholds (`D-24`). A number that could not be read is reported as `null`, never as
+zero: an empty queue and an unreachable Redis are different facts, and an alert on depth
+could never fire if the second looked like the first.
 
 `NFR-OPS-06` requires an **external** check, because a monitor inside the stack dies with
 it (`AS-15`). `scripts/healthcheck.py` depends on nothing but the standard library, so copy
@@ -220,9 +224,15 @@ it to the host's cron or, better, a second machine:
 ```
 
 It exits non-zero when EDDN's last message is older than an hour, the last EDSM poll is
-older than 18 hours, the worker has gone quiet, or a dependency check is failing — so cron
-alerts even without `--notify`. Which channel and who receives it is still `OQ-10`; any URL
-that accepts a POST body works, ntfy and Discord webhooks included.
+older than 18 hours, the worker has gone quiet, the queue is deeper than
+`--queue-max-depth` (200 jobs by default), or a dependency check is failing — so cron
+alerts even without `--notify`. That is all three of `NFR-OPS-06`'s thresholds; the
+queue-depth one was quoted in the script's own docstring and unimplemented until Phase 9,
+because nothing exposed the depth. `OQ-10` answered the channel: a Discord webhook, though
+any URL that accepts a POST body works.
+
+It needs no credential — `/healthz` is deliberately anonymous, and queue depth being on it
+rather than only in token-gated `/metrics` is what keeps the external check that way.
 
 ## Local development data
 

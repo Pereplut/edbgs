@@ -23,6 +23,10 @@ from redis.asyncio import Redis
 from edbgs.bgs import attribution, conflicts, resolver, ticks
 from edbgs.ingest.missions import expire_missions
 from edbgs.ingest.monitoring import load_monitored_systems
+from edbgs.ingest.parse_rate import (
+    compute_parse_failure_rate,
+    publish_parse_failure_rate,
+)
 from edbgs.ingest.pipeline import FileResult, ingest_journal_file
 from edbgs.ingest.retention import purge_raw_events
 from edbgs.ingest.upload import mark_finished, mark_running
@@ -534,6 +538,25 @@ async def purge_raw_events_job(ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def refresh_parse_failure_rate(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Publish the one-hour parse-failure rate for `/healthz` (`NFR-OPS-04`).
+
+    Here rather than on the request: `/healthz` is polled on a schedule by the
+    external check (`NFR-OPS-06`) and the figure behind this is a JSONB scan
+    of `ingest_job`. A liveness endpoint that slows down as the deployment
+    gets busier has its failure mode backwards, and would partly be measuring
+    its own load.
+
+    Every five minutes, which is far finer than the hour it describes.
+    """
+    settings = get_settings()
+    redis: Redis = ctx["redis"]
+    async with session_scope(settings.database_url) as session:
+        rate = await compute_parse_failure_rate(session)
+    await publish_parse_failure_rate(redis, rate)
+    return {"parse_failure_rate_1h": rate}
+
+
 __all__ = [
     "HEARTBEAT_INTERVAL_SECONDS",
     "HEARTBEAT_KEY",
@@ -547,6 +570,7 @@ __all__ = [
     "poll_tick_api",
     "purge_raw_events_job",
     "read_heartbeat_age_seconds",
+    "refresh_parse_failure_rate",
     "reconcile_tick_api",
     "tick_api_client",
     "write_heartbeat",

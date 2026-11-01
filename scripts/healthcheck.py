@@ -2,7 +2,8 @@
 
 Implements NFR-OPS-06: "An external check polls `/healthz` on a schedule and
 alerts (ntfy or Discord webhook) when EDDN's last-message age exceeds 1 h,
-the last EDSM poll is older than 18 h, or queue depth exceeds a threshold.
+the last EDSM poll is older than 18 h, or queue depth exceeds a threshold
+(200 jobs by default, `--queue-max-depth`).
 Silent staleness must not be the discovery mechanism."
 
 **This must run outside the Compose stack** (`AS-15`): "A monitor inside the
@@ -38,6 +39,12 @@ from typing import Any
 DEFAULT_EDDN_MAX_AGE = 3600.0
 DEFAULT_EDSM_MAX_AGE = 18 * 3600.0
 DEFAULT_WORKER_MAX_AGE = 300.0
+# `NFR-OPS-06`'s third threshold. 200 is a judgement rather than a measured
+# figure: an upload enqueues one job per batch, so a depth in the low tens is
+# an ordinary busy evening and a depth in the hundreds means the worker is
+# not keeping up or has stopped taking work. Configurable because the right
+# number depends on how many pilots a squadron has.
+DEFAULT_QUEUE_MAX_DEPTH = 200
 
 
 def fetch(url: str, *, timeout: float, insecure: bool) -> dict[str, Any]:
@@ -65,6 +72,7 @@ def evaluate(
     eddn_max_age: float,
     edsm_max_age: float,
     worker_max_age: float,
+    queue_max_depth: int = DEFAULT_QUEUE_MAX_DEPTH,
 ) -> list[str]:
     """Return the problems found. An empty list means healthy.
 
@@ -107,6 +115,15 @@ def evaluate(
     elif edsm_age > edsm_max_age:
         problems.append(f"EDSM last polled {_age(edsm_age)} ago")
 
+    # `NFR-OPS-06`'s third threshold. A missing or null depth is *not* a
+    # problem: an older deployment that predates the field, or a Redis the
+    # endpoint could not read, is a different fault and `checks.redis` is
+    # what reports it. Treating absence as a breach here would alert twice
+    # for one cause and, worse, alert on a field that simply is not there.
+    depth = payload.get("queue_depth")
+    if isinstance(depth, int) and depth > queue_max_depth:
+        problems.append(f"worker queue depth {depth} over {queue_max_depth}")
+
     return problems
 
 
@@ -148,6 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--edsm-max-age", type=float, default=DEFAULT_EDSM_MAX_AGE)
     parser.add_argument("--worker-max-age", type=float, default=DEFAULT_WORKER_MAX_AGE)
     parser.add_argument(
+        "--queue-max-depth", type=int, default=DEFAULT_QUEUE_MAX_DEPTH
+    )
+    parser.add_argument(
         "--insecure",
         action="store_true",
         help="skip TLS verification (local bring-up behind Caddy's internal CA only)",
@@ -171,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         eddn_max_age=args.eddn_max_age,
         edsm_max_age=args.edsm_max_age,
         worker_max_age=args.worker_max_age,
+        queue_max_depth=args.queue_max_depth,
     )
 
     if not problems:

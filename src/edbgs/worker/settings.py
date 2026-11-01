@@ -39,6 +39,7 @@ from edbgs.worker.jobs import (
     poll_tick_api,
     purge_raw_events_job,
     reconcile_tick_api,
+    refresh_parse_failure_rate,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ class WorkerSettings:
         poll_tick_api,
         reconcile_tick_api,
         purge_raw_events_job,
+        refresh_parse_failure_rate,
         detect_and_resolve_ticks,
         expire_stale_missions,
     ]
@@ -111,6 +113,10 @@ class WorkerSettings:
         # by the time a boundary becomes inferrable the API's "latest" has
         # moved on several ticks.
         cron(reconcile_tick_api, hour=5, minute=13, second=0, run_at_startup=True),
+        # Every five minutes, for `/healthz`'s parse-failure rate
+        # (`NFR-OPS-04`, 05-API.md). Far finer than the hour it describes, so
+        # the figure the external check reads is never meaningfully stale.
+        cron(refresh_parse_failure_rate, minute=set(range(0, 60, 5)), second=41),
         # Weekly (`FR-ING-12`, `OQ-05`). The unit of work is a whole monthly
         # partition, so a daily run would find nothing to do on nearly every
         # day; weekly leaves a partition standing at most six days past

@@ -1,9 +1,16 @@
 """View models for the operational health endpoint.
 
 Implements NFR-OPS-03 (structured health reporting): database, Redis,
-worker liveness, EDDN connection age and last EDSM poll. Queue depth and
-parse-failure rate remain deferred to Phase 9's metrics work; 05-API.md's
-full `/healthz` shape names all of them.
+worker liveness, EDDN connection age, last EDSM poll, queue depth and the
+one-hour parse-failure rate - 05-API.md's full `/healthz` shape, now
+complete.
+
+Queue depth is here rather than only in `/metrics` because `NFR-OPS-06` says
+the external check polls *this* endpoint and alerts when depth exceeds a
+threshold. It is also exactly the kind of number this endpoint already
+publishes: a current reading, reported and not scored, for the external check
+to threshold (`D-24`). `/metrics` carries the same figure with labels and
+history for graphing; neither is a substitute for the other.
 
 The three subsystem blocks are reported **outside `checks`** and never flip
 the overall status. That is deliberate: a subscriber that has not yet
@@ -65,5 +72,13 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     checks: dict[str, CheckResult]
     worker: WorkerStatus = Field(default_factory=WorkerStatus)
+    # 05-API.md names both at the top level. `None` means "could not be
+    # read", never zero: an empty queue and an unreachable Redis are
+    # different facts, and the external check treats them differently.
+    queue_depth: int | None = None
+    # Fraction of lines in the last hour that failed to parse, or `None` when
+    # nothing was ingested in that window - a rate over no data is undefined,
+    # not 0.0 (`FR-ING-13`).
+    parse_failure_rate_1h: float | None = None
     eddn: EddnStatusView = Field(default_factory=EddnStatusView)
     edsm: EdsmStatusView = Field(default_factory=EdsmStatusView)
